@@ -191,9 +191,6 @@ document.addEventListener('DOMContentLoaded', () => {
        3. TIMER WIDGET (with saved inputs, alarm & remaining state)
        ========================================================= */
     const timerDisplay   = document.getElementById('timer-display');
-    const timerHoursIn   = document.getElementById('timer-hours');
-    const timerMinutesIn = document.getElementById('timer-minutes');
-    const timerSecondsIn = document.getElementById('timer-seconds');
     const timerStartBtn  = document.getElementById('timer-start');
     const timerPauseBtn  = document.getElementById('timer-pause');
     const timerResetBtn  = document.getElementById('timer-reset');
@@ -206,6 +203,8 @@ document.addEventListener('DOMContentLoaded', () => {
         let timerAlarmFiring = false;
         let timerEndAt       = null;
         let audioCtx         = null;
+        let timerDigits      = '000000';
+        let caretIndex       = 6;
 
         function getAudioCtx() {
             if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -244,16 +243,61 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         function getInputSecs() {
-            return (parseInt(timerHoursIn.value)   || 0) * 3600
-                 + (parseInt(timerMinutesIn.value)  || 0) * 60
-                 + (parseInt(timerSecondsIn.value)  || 0);
+            const hours = Number(timerDigits.slice(0, 2));
+            const minutes = Number(timerDigits.slice(2, 4));
+            const seconds = Number(timerDigits.slice(4, 6));
+            return hours * 3600 + minutes * 60 + seconds;
+        }
+
+        function setInputFromSecs(secs) {
+            const safeSecs = Math.max(0, Math.floor(secs));
+            const hours = Math.min(99, Math.floor(safeSecs / 3600));
+            const minutes = Math.floor((safeSecs % 3600) / 60);
+            const seconds = safeSecs % 60;
+            timerDigits = `${String(hours).padStart(2, '0')}${String(minutes).padStart(2, '0')}${String(seconds).padStart(2, '0')}`;
+        }
+
+        function showInputTime() {
+            timerDisplay.querySelectorAll('.timer-digit').forEach((digit, index) => {
+                digit.textContent = timerDigits[index];
+            });
+            positionTimerCaret();
+        }
+
+        function showTimerTime(secs) {
+            const digits = fmt(secs).replace(/:/g, '');
+            timerDisplay.querySelectorAll('.timer-digit').forEach((digit, index) => {
+                digit.textContent = digits[index];
+            });
+            positionTimerCaret();
+        }
+
+        function positionTimerCaret() {
+            const caret = timerDisplay.querySelector('.timer-caret');
+            const digits = timerDisplay.querySelectorAll('.timer-digit');
+            if (!caret || !timerDisplay.matches(':focus')) return;
+            const displayRect = timerDisplay.getBoundingClientRect();
+            const digitRect = caretIndex >= 6
+                ? digits[5].getBoundingClientRect()
+                : digits[caretIndex].getBoundingClientRect();
+            const x = caretIndex >= 6 ? digitRect.right : digitRect.left;
+            caret.style.left = `${x - displayRect.left}px`;
+        }
+
+        function insertTimerDigit(key) {
+            if (caretIndex === 0) {
+                timerDigits = `${key}${timerDigits.slice(1)}`;
+                return;
+            }
+            const prefix = `${timerDigits.slice(0, caretIndex)}${key}`.slice(-caretIndex);
+            timerDigits = `${prefix}${timerDigits.slice(caretIndex)}`;
         }
 
         function saveTimerState() {
             safeSetJSON('zen_timer_state', {
-                hours: parseInt(timerHoursIn.value) || 0,
-                minutes: parseInt(timerMinutesIn.value) || 0,
-                seconds: parseInt(timerSecondsIn.value) || 0,
+                hours: Number(timerDigits.slice(0, 2)),
+                minutes: Number(timerDigits.slice(2, 4)),
+                seconds: Number(timerDigits.slice(4, 6)),
                 alarmOn: timerAlarmOn,
                 remaining: timerRemaining,
                 isRunning: Boolean(timerInterval),
@@ -277,7 +321,8 @@ document.addEventListener('DOMContentLoaded', () => {
             timerInterval = null;
             timerEndAt = null;
             timerRemaining = 0;
-            timerDisplay.textContent = '00:00:00';
+            timerDigits = '000000';
+            showInputTime();
             timerDisplay.classList.remove('timer-running');
             timerStartBtn.style.display = 'flex';
             timerPauseBtn.style.display = 'none';
@@ -301,7 +346,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (timerRemaining === 0) return;
             }
             timerEndAt = Date.now() + timerRemaining * 1000;
-            timerDisplay.textContent = fmt(timerRemaining);
+            showTimerTime(timerRemaining);
             timerDisplay.classList.add('timer-running');
             timerStartBtn.style.display = 'none';
             timerPauseBtn.style.display = 'flex';
@@ -309,7 +354,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             timerInterval = setInterval(() => {
                 timerRemaining = Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000));
-                timerDisplay.textContent = fmt(timerRemaining);
+                showTimerTime(timerRemaining);
                 if (timerRemaining <= 0) {
                     triggerTimerComplete();
                 }
@@ -338,19 +383,71 @@ document.addEventListener('DOMContentLoaded', () => {
             timerStartBtn.style.display = 'flex';
             timerPauseBtn.style.display = 'none';
             stopAlarm();
-            timerDisplay.textContent = '00:00:00';
-            timerHoursIn.value = timerMinutesIn.value = timerSecondsIn.value = 0;
+            timerDigits = '000000';
+            showInputTime();
             saveTimerState();
         }
 
-        [timerHoursIn, timerMinutesIn, timerSecondsIn].forEach(inp => {
-            if (inp) inp.addEventListener('input', saveTimerState);
+        timerDisplay.addEventListener('keydown', (event) => {
+            if (timerInterval) return;
+            if (event.key === 'ArrowLeft') {
+                event.preventDefault();
+                caretIndex = Math.max(0, caretIndex - 1);
+                positionTimerCaret();
+            } else if (event.key === 'ArrowRight') {
+                event.preventDefault();
+                caretIndex = Math.min(6, caretIndex + 1);
+                positionTimerCaret();
+            } else if (/^\d$/.test(event.key)) {
+                event.preventDefault();
+                stopAlarm();
+                timerRemaining = 0;
+                timerEndAt = null;
+                insertTimerDigit(event.key);
+                showInputTime();
+                saveTimerState();
+            } else if (event.key === 'Backspace') {
+                event.preventDefault();
+                stopAlarm();
+                timerRemaining = 0;
+                timerEndAt = null;
+                if (caretIndex > 0) {
+                    timerDigits = `0${timerDigits.slice(0, caretIndex - 1)}${timerDigits.slice(caretIndex)}`;
+                }
+                showInputTime();
+                saveTimerState();
+            } else if (event.key === 'Delete' || event.key === 'Escape') {
+                event.preventDefault();
+                resetTimer();
+            }
         });
 
         timerStartBtn.addEventListener('click', startTimer);
         timerPauseBtn.addEventListener('click', pauseTimer);
         timerResetBtn.addEventListener('click', resetTimer);
-        timerDisplay.addEventListener('click',  () => { if (timerAlarmFiring) stopAlarm(); });
+        timerDisplay.addEventListener('click', (event) => {
+            if (timerAlarmFiring) stopAlarm();
+            const digit = event.target.closest('.timer-digit');
+            const colon = event.target.closest('.timer-colon');
+            if (digit) {
+                const index = Number(digit.dataset.index);
+                const rect = digit.getBoundingClientRect();
+                caretIndex = index + (event.clientX >= rect.left + rect.width / 2 ? 1 : 0);
+            } else if (colon) {
+                caretIndex = Number(colon.nextElementSibling.querySelector('.timer-digit').dataset.index);
+            } else {
+                caretIndex = 6;
+            }
+            timerDisplay.focus();
+            positionTimerCaret();
+        });
+        timerDisplay.addEventListener('focus', () => {
+            timerDisplay.classList.add('is-editing');
+            positionTimerCaret();
+        });
+        timerDisplay.addEventListener('blur', () => {
+            timerDisplay.classList.remove('is-editing');
+        });
 
         timerAlarmBtn.addEventListener('click', () => {
             if (timerAlarmFiring) { stopAlarm(); return; }
@@ -362,9 +459,11 @@ document.addEventListener('DOMContentLoaded', () => {
         // Restore saved timer state
         const savedTimer = safeGetJSON('zen_timer_state');
         if (savedTimer) {
-            timerHoursIn.value = savedTimer.hours || 0;
-            timerMinutesIn.value = savedTimer.minutes || 0;
-            timerSecondsIn.value = savedTimer.seconds || 0;
+            const savedSecs = (Number(savedTimer.hours) || 0) * 3600
+                + (Number(savedTimer.minutes) || 0) * 60
+                + (Number(savedTimer.seconds) || 0);
+            setInputFromSecs(savedSecs);
+            showInputTime();
             timerAlarmOn = Boolean(savedTimer.alarmOn);
             updateAlarmUI();
 
@@ -375,12 +474,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     startTimer();
                 } else {
                     timerRemaining = 0;
-                    timerDisplay.textContent = '00:00:00';
+                    showInputTime();
                     saveTimerState();
                 }
             } else if (savedTimer.remaining > 0) {
                 timerRemaining = savedTimer.remaining;
-                timerDisplay.textContent = fmt(timerRemaining);
+                showTimerTime(timerRemaining);
             }
         }
     }
@@ -1091,14 +1190,23 @@ document.addEventListener('DOMContentLoaded', () => {
        ========================================================= */
     const scheduleTbody  = document.getElementById('schedule-tbody');
     const scheduleAddBtn = document.getElementById('schedule-add-btn');
+    const scheduleStatuses = ['Open', 'Active', 'Closed', 'On Hold'];
+
+    function normalizeScheduleStatus(status) {
+        const normalized = String(status || '').trim().toLowerCase();
+        if (normalized === 'active' || normalized === 'in progress') return 'Active';
+        if (normalized === 'closed' || normalized === 'completed') return 'Closed';
+        if (normalized === 'on hold') return 'On Hold';
+        return 'Open';
+    }
 
     const savedScheduleRaw = safeGet('ws-schedule-tasks', null);
     let scheduleTasks = [];
     if (savedScheduleRaw === null) {
         scheduleTasks = [
-            { id: 1, name: 'Deep Work Session', time: '10:30AM-11:30AM', status: 'In Progress', done: false },
-            { id: 2, name: 'Review emails & plan', time: '01:00PM-02:00PM', status: 'Pending', done: false },
-            { id: 3, name: 'Wrap-up & notes review', time: '04:30PM-05:00PM', status: 'Pending', done: true }
+            { id: 1, name: 'Deep Work Session', time: '10:30AM-11:30AM', status: 'Active', done: false },
+            { id: 2, name: 'Review emails & plan', time: '01:00PM-02:00PM', status: 'Open', done: false },
+            { id: 3, name: 'Wrap-up & notes review', time: '04:30PM-05:00PM', status: 'Closed', done: true }
         ];
         safeSetJSON('ws-schedule-tasks', scheduleTasks);
     } else {
@@ -1110,9 +1218,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    scheduleTasks.forEach(task => {
+        task.status = normalizeScheduleStatus(task.status);
+    });
+
     function saveScheduleTasks() {
         safeSetJSON('ws-schedule-tasks', scheduleTasks);
     }
+
+    if (savedScheduleRaw !== null) saveScheduleTasks();
 
     const DRAG_HANDLE_SVG = `<svg class="ws-drag-dots" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="8.5" cy="5" r="2"/><circle cx="15.5" cy="5" r="2"/><circle cx="8.5" cy="12" r="2"/><circle cx="15.5" cy="12" r="2"/><circle cx="8.5" cy="19" r="2"/><circle cx="15.5" cy="19" r="2"/></svg>`;
 
@@ -1141,7 +1255,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     <input type="text" class="ws-tbl-input ws-tbl-time" value="${esc(task.time)}" placeholder="e.g. 10:30AM-11:30AM" aria-label="Task time">
                 </td>
                 <td>
-                    <input type="text" class="ws-tbl-input ws-tbl-status" value="${esc(task.status)}" placeholder="Status..." aria-label="Task status">
+                    <select class="ws-tbl-input ws-tbl-status" aria-label="Task status">
+                        ${scheduleStatuses.map(status => `<option value="${status}" ${task.status === status ? 'selected' : ''}>${status}</option>`).join('')}
+                    </select>
                 </td>
                 <td style="text-align: center;">
                     <input type="checkbox" class="ws-tbl-checkbox" ${task.done ? 'checked' : ''} aria-label="Mark done">
@@ -1159,7 +1275,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             nameIn.addEventListener('input', () => { task.name = nameIn.value; saveScheduleTasks(); });
             timeIn.addEventListener('input', () => { task.time = timeIn.value; saveScheduleTasks(); });
-            statIn.addEventListener('input', () => { task.status = statIn.value; saveScheduleTasks(); });
+            statIn.addEventListener('change', () => { task.status = statIn.value; saveScheduleTasks(); });
             checkIn.addEventListener('change', () => {
                 task.done = checkIn.checked;
                 tr.classList.toggle('row-done', task.done);
@@ -1181,7 +1297,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 id: Date.now(),
                 name: '',
                 time: '',
-                status: 'Pending',
+                status: 'Open',
                 done: false
             };
             scheduleTasks.push(newRow);
@@ -1214,6 +1330,7 @@ document.addEventListener('DOMContentLoaded', () => {
        6. QUICK TASKS CHECKLIST
        ========================================================= */
     const quickTaskList   = document.getElementById('quick-task-list');
+    const quickTaskCompletedList = document.getElementById('quick-task-completed-list');
     const quickTaskAddBtn = document.getElementById('quick-task-add-btn');
 
     const savedQuickRaw = safeGet('ws-quick-tasks', null);
@@ -1233,24 +1350,29 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    quickTasks.sort((a, b) => Number(Boolean(a.done)) - Number(Boolean(b.done)));
+
     function saveQuickTasks() {
         safeSetJSON('ws-quick-tasks', quickTasks);
     }
 
+    if (savedQuickRaw !== null) saveQuickTasks();
+
     function renderQuickTasks() {
-        if (!quickTaskList) return;
+        if (!quickTaskList || !quickTaskCompletedList) return;
         quickTaskList.innerHTML = '';
+        quickTaskCompletedList.innerHTML = '';
         if (quickTasks.length === 0) {
             const li = document.createElement('li');
             li.style.cssText = 'text-align: center; color: var(--color-text-dim); padding: 2rem 1rem; font-size: var(--font-size-sm);';
             li.textContent = 'No tasks yet. Click + to add one!';
             quickTaskList.appendChild(li);
-            return;
         }
 
-        quickTasks.forEach((task, idx) => {
+        const addTaskRow = (task, targetList) => {
             const li = document.createElement('li');
             li.className = 'ws-quick-item' + (task.done ? ' done' : '');
+            li.dataset.taskId = String(task.id);
 
             li.innerHTML = `
                 <span class="ws-drag-handle" title="Hold to drag and reorder">${DRAG_HANDLE_SVG}</span>
@@ -1265,8 +1387,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             check.addEventListener('change', () => {
                 task.done = check.checked;
-                li.classList.toggle('done', task.done);
+                quickTasks.sort((a, b) => Number(Boolean(a.done)) - Number(Boolean(b.done)));
                 saveQuickTasks();
+                renderQuickTasks();
+                const movedTask = Array.from(document.querySelectorAll('.ws-quick-item'))
+                    .find(row => row.dataset.taskId === String(task.id));
+                movedTask?.querySelector('.ws-quick-check')?.focus();
             });
 
             input.addEventListener('input', () => {
@@ -1282,13 +1408,19 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             del.addEventListener('click', () => {
-                quickTasks.splice(idx, 1);
+                const taskIndex = quickTasks.indexOf(task);
+                if (taskIndex !== -1) quickTasks.splice(taskIndex, 1);
                 saveQuickTasks();
                 renderQuickTasks();
             });
 
-            quickTaskList.appendChild(li);
-        });
+            targetList.appendChild(li);
+        };
+
+        const openTasks = quickTasks.filter(task => !task.done);
+        const completedTasks = quickTasks.filter(task => task.done);
+        openTasks.forEach(task => addTaskRow(task, quickTaskList));
+        completedTasks.forEach(task => addTaskRow(task, quickTaskCompletedList));
     }
 
     if (quickTaskAddBtn) {
@@ -1298,28 +1430,38 @@ document.addEventListener('DOMContentLoaded', () => {
                 text: '',
                 done: false
             };
-            quickTasks.push(newTask);
+            const firstCompletedIndex = quickTasks.findIndex(task => task.done);
+            quickTasks.splice(firstCompletedIndex === -1 ? quickTasks.length : firstCompletedIndex, 0, newTask);
             saveQuickTasks();
             renderQuickTasks();
-            const items = quickTaskList.querySelectorAll('.ws-quick-item');
-            const lastItem = items[items.length - 1];
-            if (lastItem) {
-                const input = lastItem.querySelector('.ws-quick-input');
-                if (input) input.focus();
-            }
+            const newTaskRow = Array.from(document.querySelectorAll('.ws-quick-item'))
+                .find(row => row.dataset.taskId === String(newTask.id));
+            newTaskRow?.querySelector('.ws-quick-input')?.focus();
         });
+    }
+
+    function reorderQuickTaskGroup(isDone, fromIndex, toIndex) {
+        const group = quickTasks.filter(task => Boolean(task.done) === isDone);
+        const [moved] = group.splice(fromIndex, 1);
+        group.splice(toIndex, 0, moved);
+        const otherGroup = quickTasks.filter(task => Boolean(task.done) !== isDone);
+        quickTasks = isDone ? [...otherGroup, ...group] : [...group, ...otherGroup];
+        saveQuickTasks();
+        renderQuickTasks();
     }
 
     initSmoothDrag({
         container: quickTaskList,
-        itemSelector: 'li',
+        itemSelector: '.ws-quick-item',
         handleSelector: '.ws-drag-handle',
-        onReorder: (fromIndex, toIndex) => {
-            const [moved] = quickTasks.splice(fromIndex, 1);
-            quickTasks.splice(toIndex, 0, moved);
-            saveQuickTasks();
-            renderQuickTasks();
-        }
+        onReorder: (fromIndex, toIndex) => reorderQuickTaskGroup(false, fromIndex, toIndex)
+    });
+
+    initSmoothDrag({
+        container: quickTaskCompletedList,
+        itemSelector: '.ws-quick-item',
+        handleSelector: '.ws-drag-handle',
+        onReorder: (fromIndex, toIndex) => reorderQuickTaskGroup(true, fromIndex, toIndex)
     });
 
     renderQuickTasks();
@@ -1328,15 +1470,16 @@ document.addEventListener('DOMContentLoaded', () => {
        7. LIVE PHILIPPINE TIME CLOCK (GMT+8) + 12h/24h TOGGLE
        ========================================================= */
     const clockTimeEl    = document.getElementById('schedule-clock-time');
-    const clockFmtToggle = document.getElementById('clock-fmt-toggle');
-    const clockFmtLabel  = document.getElementById('clock-fmt-label');
+    const clockToggleEl  = document.getElementById('schedule-clock');
 
     // Persist format preference; default = 24h
     let clockIs12h = localStorage.getItem('ws-clock-12h') === 'true';
 
-    function updateClockFmtLabel() {
-        if (!clockFmtLabel) return;
-        clockFmtLabel.textContent = clockIs12h ? '12h' : '24h';
+    function updateClockToggleLabel() {
+        if (!clockToggleEl) return;
+        const nextFormat = clockIs12h ? '24-hour' : '12-hour';
+        clockToggleEl.setAttribute('aria-label', `Current time. Click to switch to ${nextFormat} format.`);
+        clockToggleEl.title = `Switch to ${nextFormat} format`;
     }
 
     function updateScheduleClock() {
@@ -1352,17 +1495,17 @@ document.addEventListener('DOMContentLoaded', () => {
         clockTimeEl.textContent = timeStr;
     }
 
-    if (clockFmtToggle) {
-        clockFmtToggle.addEventListener('click', () => {
+    if (clockToggleEl) {
+        clockToggleEl.addEventListener('click', () => {
             clockIs12h = !clockIs12h;
             localStorage.setItem('ws-clock-12h', String(clockIs12h));
-            updateClockFmtLabel();
+            updateClockToggleLabel();
             updateScheduleClock();   // refresh immediately on toggle
         });
     }
 
-    // Init label and start ticking
-    updateClockFmtLabel();
+    // Init the clickable clock and start ticking
+    updateClockToggleLabel();
     updateScheduleClock();
     setInterval(updateScheduleClock, 1000);
 

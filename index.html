@@ -57,17 +57,14 @@
         <div class="header-actions">
             <div class="timer-widget" id="timer-widget">
                 <div class="timer-display-group">
-                    <span class="timer-display" id="timer-display">00:00:00</span>
-                    <div class="timer-controls">
-                        <input class="timer-input" id="timer-hours" type="number" min="0" max="23" value="0"
-                            placeholder="HH" aria-label="Hours">
-                        <span class="timer-sep">:</span>
-                        <input class="timer-input" id="timer-minutes" type="number" min="0" max="59" value="0"
-                            placeholder="MM" aria-label="Minutes">
-                        <span class="timer-sep">:</span>
-                        <input class="timer-input" id="timer-seconds" type="number" min="0" max="59" value="0"
-                            placeholder="SS" aria-label="Seconds">
-                    </div>
+                    <span class="timer-display" id="timer-display" role="textbox" tabindex="0"
+                        aria-label="Timer duration. Click hours, minutes, or seconds to edit that part, then type digits."
+                        aria-readonly="false"><span class="timer-part"><span class="timer-digit" data-index="0">0</span><span
+                                class="timer-digit" data-index="1">0</span></span><span class="timer-colon">:</span><span
+                            class="timer-part"><span class="timer-digit" data-index="2">0</span><span
+                                class="timer-digit" data-index="3">0</span></span><span class="timer-colon">:</span><span
+                            class="timer-part"><span class="timer-digit" data-index="4">0</span><span
+                                class="timer-digit" data-index="5">0</span></span><span class="timer-caret" aria-hidden="true"></span></span>
                 </div>
                 <div class="timer-actions">
                     <button class="timer-btn" id="timer-start" title="Start Timer"><i class="bx bx-play"></i></button>
@@ -109,6 +106,12 @@
                         </a>
                     </li>
                     <li>
+                        <a href="#client-manager">
+                            <i class="bx bx-user"></i>
+                            <span>Client Manager</span>
+                        </a>
+                    </li>
+                    <li>
                         <a href="#day-planner">
                             <i class="bx bx-sun"></i>
                             <span>Day Planner</span>
@@ -143,15 +146,15 @@
 
             <!-- Nav Footer Controls -->
             <div class="nav-footer">
-                <button class="footer-btn" id="theme-toggle" title="Theme">
+                <button class="footer-btn" id="theme-toggle" title="Theme" aria-label="Toggle light or dark mode">
                     <i class="bx bx-moon"></i>
                     <span>mode</span>
                 </button>
-                <button class="footer-btn" id="volume-toggle" title="Volume">
+                <button class="footer-btn" id="volume-toggle" title="Volume" aria-label="Toggle volume">
                     <i class="bx bx-volume-full"></i>
                     <span>volume</span>
                 </button>
-                <button class="footer-btn" id="settings-btn" title="Settings">
+                <button class="footer-btn" id="settings-btn" title="Settings" aria-label="Settings">
                     <i class="bx bx-cog"></i>
                     <span>settings</span>
                 </button>
@@ -214,15 +217,11 @@
                                     <span class="ws-card-title"><i class="bx bx-calendar-event"></i> Task
                                         Schedule</span>
                                     <div class="ws-header-actions">
-                                        <div class="ws-schedule-clock" id="schedule-clock"
-                                            title="Philippine Time (GMT+8)">
+                                        <button class="ws-schedule-clock" id="schedule-clock" type="button"
+                                            aria-label="Current time. Click to switch clock format">
                                             <i class="bx bx-time-five"></i>
                                             <span id="schedule-clock-time">--:--:--</span>
                                             <span class="ws-clock-tz">PH (GMT+8)</span>
-                                        </div>
-                                        <button class="btn-icon ws-btn-sm ws-clock-fmt-btn" id="clock-fmt-toggle"
-                                            title="Toggle 12h / 24h format" aria-label="Toggle clock format">
-                                            <span id="clock-fmt-label">24h</span>
                                         </button>
                                         <button class="btn-icon ws-btn-sm" id="schedule-add-btn"
                                             title="Add new task row" aria-label="Add task to schedule">
@@ -263,9 +262,11 @@
                                         <i class="bx bx-plus"></i>
                                     </button>
                                 </div>
-                                <ul class="ws-quick-list" id="quick-task-list">
-                                    <!-- Items populated by script.js -->
-                                </ul>
+                                <div class="ws-quick-list">
+                                    <ul class="ws-quick-open-list" id="quick-task-list" aria-label="Open tasks"></ul>
+                                    <ul class="ws-quick-completed-list" id="quick-task-completed-list"
+                                        aria-label="Completed tasks"></ul>
+                                </div>
                             </div>
 
                         </div>

@@ -96,25 +96,25 @@
 /* --- 🌙 DARK THEME PALETTE (Toggle with data-theme="dark" on <html> or <body>) --- */
 [data-theme="dark"],
 body.dark-mode {
-    --color-bg-base: #0b0f19;              /* Deep dark background */
-    --color-bg-surface: #111827;           /* Dark slate card/nav background */
-    --color-bg-surface-hover: #1f2937;     /* Hover surface */
-    --color-bg-subtle: #0f172a;            /* Dark nested containers */
-    --color-bg-active: #312e81;            /* Dark active pill */
+    --color-bg-base: #1b1b1b;              /* Neutral charcoal page background */
+    --color-bg-surface: #242424;           /* Cards, sidebar, menus */
+    --color-bg-surface-hover: #303030;     /* Hover surface */
+    --color-bg-subtle: #202020;            /* Nested areas */
+    --color-bg-active: #383838;            /* Neutral active navigation item */
 
-    --color-text-main: #f8fafc;            /* Crisp white text */
-    --color-text-muted: #94a3b8;           /* Muted slate text */
-    --color-text-dim: #64748b;             /* Dim text & inactive icons */
-    --color-text-inverse: #0b0f19;
+    --color-text-main: #e5e5e5;            /* Soft white text */
+    --color-text-muted: #a3a3a3;           /* Secondary text */
+    --color-text-dim: #737373;             /* Dim icons and hints */
+    --color-text-inverse: #171717;
 
-    --color-primary: #6366f1;              /* Glowing Electric Indigo */
-    --color-primary-hover: #818cf8;        /* Lighter indigo on dark hover */
-    --color-primary-light: rgba(99, 102, 241, 0.15);
-    --color-primary-glow: rgba(99, 102, 241, 0.35);
+    --color-primary: #c4c4c4;              /* Neutral gray accent */
+    --color-primary-hover: #e5e5e5;
+    --color-primary-light: rgba(255, 255, 255, 0.08);
+    --color-primary-glow: rgba(255, 255, 255, 0.16);
 
-    --color-border: #1e293b;               /* Subtle dark border */
-    --color-border-hover: #334155;
-    --color-separator: #1e293b;
+    --color-border: #383838;               /* Neutral charcoal borders */
+    --color-border-hover: #525252;
+    --color-separator: #383838;
 
     --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
     --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.6);
@@ -404,7 +404,8 @@ nav > div:last-child {
     margin-top: auto;
     padding-top: 0.65rem;
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    align-items: center;
     gap: 0.35rem;
     border-top: 1px solid var(--color-separator);
 }
@@ -423,6 +424,17 @@ nav > div:last-child a {
     transition: all var(--transition-fast);
     cursor: pointer;
     white-space: nowrap;
+}
+
+.nav-footer .footer-btn {
+    flex: 1;
+    justify-content: center;
+    gap: 0;
+    padding: 0.65rem 0.35rem;
+}
+
+.nav-footer .footer-btn span {
+    display: none;
 }
 
 .footer-btn i,
@@ -918,19 +930,64 @@ body.sidebar-collapsed .workspace-header::after {
 
 .timer-display-group {
     display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
+    align-items: center;
 }
 
 .timer-display {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
     font-family: var(--font-mono);
     font-size: var(--font-size-lg);
     font-weight: 500;
     color: var(--color-text-main);
     letter-spacing: 0.05em;
     line-height: 1;
-    min-width: 80px;
+    min-width: 100px;
     text-align: center;
+    cursor: text;
+    border-radius: var(--radius-sm);
+    padding: 0.2rem 0.15rem;
+}
+
+.timer-part {
+    display: inline-flex;
+    justify-content: center;
+}
+
+.timer-digit {
+    display: inline-block;
+    min-width: 0.68em;
+    text-align: center;
+    cursor: text;
+}
+
+.timer-colon {
+    cursor: text;
+}
+
+.timer-caret {
+    display: none;
+    position: absolute;
+    top: 22%;
+    width: 1px;
+    height: 56%;
+    background-color: var(--color-primary);
+    animation: timer-caret-blink 1s steps(2, start) infinite;
+    pointer-events: none;
+}
+
+.timer-display.is-editing .timer-caret {
+    display: block;
+}
+
+.timer-display:focus {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+}
+
+@keyframes timer-caret-blink {
+    to { visibility: hidden; }
 }
 
 .timer-display.timer-running {
@@ -945,46 +1002,6 @@ body.sidebar-collapsed .workspace-header::after {
 @keyframes timer-pulse {
     from { opacity: 1; }
     to { opacity: 0.35; }
-}
-
-.timer-controls {
-    display: flex;
-    align-items: center;
-    gap: 0.15rem;
-}
-
-.timer-input {
-    width: 36px;
-    background: transparent;
-    border: none;
-    border-bottom: 1px solid var(--color-border);
-    color: var(--color-text-muted);
-    font-size: var(--font-size-xs);
-    font-family: var(--font-mono);
-    text-align: center;
-    outline: none;
-    padding: 0.1rem 0.1rem;
-    -moz-appearance: textfield;
-    appearance: textfield;
-    transition: border-color var(--transition-fast), color var(--transition-fast);
-}
-
-.timer-input::-webkit-inner-spin-button,
-.timer-input::-webkit-outer-spin-button {
-    -webkit-appearance: none;
-    appearance: none;
-}
-
-.timer-input:focus {
-    border-bottom-color: var(--color-primary);
-    color: var(--color-text-main);
-}
-
-.timer-sep {
-    color: var(--color-text-dim);
-    font-size: var(--font-size-xs);
-    font-family: var(--font-mono);
-    line-height: 1;
 }
 
 .timer-actions {
@@ -1125,17 +1142,6 @@ body.sidebar-collapsed .workspace-header::after {
     background: var(--color-primary-light);
 }
 
-/* Clock format toggle has text, needs a bit more width */
-.ws-clock-fmt-btn {
-    width: auto;
-    min-width: 34px;
-    padding: 0 0.45rem;
-    font-family: var(--font-mono);
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-}
-
 .ws-notes-select {
     background: var(--color-bg-subtle);
     color: var(--color-text-main);
@@ -1228,6 +1234,18 @@ body.sidebar-collapsed .workspace-header::after {
     user-select: none;
     box-shadow: var(--shadow-sm);
     white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.ws-schedule-clock:hover {
+    background: var(--color-bg-surface-hover);
+    border-color: var(--color-border-hover);
+}
+
+.ws-schedule-clock:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
 }
 
 .ws-schedule-clock i {
@@ -1397,6 +1415,7 @@ body.is-dragging-active * {
 
 .ws-tbl-status {
     font-size: 0.72rem;
+    cursor: pointer;
 }
 
 .ws-tbl-checkbox {
@@ -1451,14 +1470,32 @@ body.is-dragging-active * {
 }
 
 .ws-quick-list {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.ws-quick-open-list,
+.ws-quick-completed-list {
     list-style: none;
     display: flex;
     flex-direction: column;
     gap: 0.45rem;
     overflow-y: auto;
-    flex: 1;
     min-height: 0;
     padding-right: 0.25rem;
+}
+
+.ws-quick-open-list {
+    flex: 7;
+    padding-bottom: 0.45rem;
+}
+
+.ws-quick-completed-list {
+    flex: 3;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--color-separator);
 }
 
 .ws-quick-item {
