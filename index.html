@@ -23,6 +23,7 @@
     <link href="https://cdn.boxicons.com/3.0.8/fonts/brands/boxicons-brands.min.css" rel="stylesheet">
 
     <link rel="stylesheet" href="style.css">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="script.js" defer></script>
 </head>
 
@@ -123,9 +124,9 @@
             <div class="navigation-buttons">
                 <ul>
                     <li>
-                        <a href="#notebook">
+                        <a href="#diaries">
                             <i class="bx bx-book-open"></i>
-                            <span>Notebook</span>
+                            <span>Diaries</span>
                         </a>
                     </li>
                     <li>
@@ -185,6 +186,13 @@
                                             style="display: none;" placeholder="Note title..." aria-label="Rename note">
                                     </div>
                                     <div class="ws-header-actions">
+                                        <span class="ws-autosave-badge" id="notes-autosave-badge"
+                                            title="Notes auto-save in your browser"><i class="bx bx-check"></i>
+                                            Saved</span>
+                                        <button class="btn-icon ws-btn-sm" id="note-rename-btn"
+                                            title="Rename current note" aria-label="Rename current note">
+                                            <i class="bx bx-pencil"></i>
+                                        </button>
                                         <button class="btn-icon ws-btn-sm" id="note-add-btn" title="Add new note"
                                             aria-label="Add new note">
                                             <i class="bx bx-plus"></i>
@@ -266,37 +274,209 @@
                 </section>
 
                 <!-- =============================================
-                     CALENDAR SECTION (Google Calendar)
+                     CALENDAR SECTION (Google Calendar + API Key)
                      ============================================= -->
                 <section id="calendar" class="ws-section" style="display: none;">
                     <div class="ws-card ws-calendar-card">
                         <div class="ws-card-header">
-                            <span class="ws-card-title"><i class="bx bx-calendar"></i> Google Calendar</span>
+                            <div class="ws-header-group">
+                                <span class="ws-card-title"><i class="bx bx-calendar"></i> Google Calendar</span>
+                                <span class="cal-status-pill" id="cal-status-pill">Embed Mode</span>
+                            </div>
                             <div class="ws-header-actions">
-                                <button class="btn-icon ws-btn-sm" id="cal-config-btn" title="Configure Calendar URL" aria-label="Configure Calendar URL">
+                                <div class="cal-mode-switch" role="group" aria-label="Calendar view mode">
+                                    <button type="button" class="cal-mode-btn" id="cal-mode-api-btn" data-cal-mode="api"
+                                        title="Custom calendar powered by your Google API Key">
+                                        <i class="bx bx-key"></i> <span>API View</span>
+                                    </button>
+                                    <button type="button" class="cal-mode-btn active" id="cal-mode-embed-btn"
+                                        data-cal-mode="embed" title="Standard Google Calendar Embed">
+                                        <i class="bx bx-window-alt"></i> <span>Embed</span>
+                                    </button>
+                                </div>
+                                <button type="button" class="btn-icon ws-btn-sm" id="cal-refresh-btn"
+                                    title="Refresh API events" aria-label="Refresh events" style="display: none;">
+                                    <i class="bx bx-rotate-cw"></i>
+                                </button>
+                                <button type="button" class="btn-icon ws-btn-sm" id="cal-config-btn"
+                                    title="API Key &amp; Calendar Settings"
+                                    aria-label="Configure Calendar API Key and ID">
                                     <i class="bx bx-cog"></i>
                                 </button>
-                                <a id="cal-external-link" href="https://calendar.google.com" target="_blank" rel="noopener noreferrer" class="btn-icon ws-btn-sm" title="Open in Google Calendar" aria-label="Open in Google Calendar">
-                                    <i class="bx bx-link-external"></i>
+                                <a id="cal-external-link" href="https://calendar.google.com" target="_blank"
+                                    rel="noopener noreferrer" class="btn-icon ws-btn-sm" title="Open in Google Calendar"
+                                    aria-label="Open in Google Calendar">
+                                    <i class="bx bx-calendar"></i>
                                 </a>
                             </div>
                         </div>
 
-                        <!-- Config Panel: lets user paste their own Google Calendar ID or Embed Link -->
+                        <!-- Config Panel: OAuth Client ID (Personal Calendars) + API Key / Embed URL -->
                         <div class="ws-calendar-config" id="cal-config-panel" style="display: none;">
                             <div class="ws-cal-config-inner">
-                                <label for="cal-url-input">Google Calendar ID or Embed URL:</label>
-                                <div class="ws-cal-input-group">
-                                    <input type="text" id="cal-url-input" class="ws-cal-text-input" placeholder="e.g. your_email@gmail.com or paste full embed link...">
-                                    <button class="btn btn-primary ws-btn-sm" id="cal-save-btn">Save</button>
-                                    <button class="btn btn-secondary ws-btn-sm" id="cal-reset-btn">Reset</button>
+                                <div class="cal-file-warn" id="cal-file-protocol-warn" style="display: none;">
+                                    <i class="bx bx-error"></i>
+                                    <span>You are opening this file directly (<code>file://</code>). Google OAuth
+                                        requires running over HTTP — start the local server with
+                                        <code>node personal-workspace/server.js</code> and open
+                                        <strong>http://localhost:3000</strong>.</span>
                                 </div>
-                                <p class="ws-cal-hint">💡 <strong>How to connect your calendar:</strong> Go to Google Calendar on desktop → Settings (gear) → select your calendar → check <em>"Make available to public"</em> (or sign in to Google in this browser) → copy the <em>Calendar ID</em> or <em>Public URL</em>.</p>
+
+                                <!-- OAuth 2.0 Section (Personal & Private Calendars) -->
+                                <div class="cal-oauth-box">
+                                    <div class="cal-config-field" style="flex: 1;">
+                                        <label for="cal-oauth-client-id-input"><i class="bxl bx-google"></i> Google
+                                            OAuth Client ID <span class="cal-badge-rec">Recommended — Private &amp;
+                                                Personal</span></label>
+                                        <div class="cal-key-input-wrap">
+                                            <input type="text" id="cal-oauth-client-id-input" class="ws-cal-text-input"
+                                                placeholder="1234567890-abcdefg.apps.googleusercontent.com"
+                                                autocomplete="off">
+                                            <button type="button" class="btn btn-primary ws-btn-sm cal-action-btn"
+                                                id="cal-oauth-signin-btn">
+                                                <i class="bxl bx-google"></i> Save &amp; Sign In
+                                            </button>
+                                            <button type="button" class="btn btn-secondary ws-btn-sm cal-action-btn"
+                                                id="cal-oauth-signout-btn" style="display: none;">
+                                                <i class="bx bx-log-out"></i> Sign Out
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="cal-config-grid" style="margin-top: 0.65rem;">
+                                    <div class="cal-config-field">
+                                        <label for="cal-api-key-input"><i class="bx bx-key"></i> API Key (Optional —
+                                            Public Calendars only)</label>
+                                        <div class="cal-key-input-wrap">
+                                            <input type="password" id="cal-api-key-input" class="ws-cal-text-input"
+                                                placeholder="AIzaSy... (optional fallback for public calendars)"
+                                                autocomplete="off">
+                                            <button type="button" class="btn-icon ws-btn-sm" id="cal-key-toggle-btn"
+                                                title="Show/Hide API Key" aria-label="Toggle API Key visibility">
+                                                <i class="bx bx-show"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="cal-config-field">
+                                        <label for="cal-url-input"><i class="bx bx-id-card"></i> Calendar ID / Embed URL
+                                            (Optional)</label>
+                                        <input type="text" id="cal-url-input" class="ws-cal-text-input"
+                                            placeholder="e.g. your_email@gmail.com or embed link">
+                                    </div>
+                                </div>
+                                <div class="cal-config-footer">
+                                    <p class="ws-cal-hint">
+                                        <strong>OAuth Setup:</strong> In Google Cloud Console → <em>Credentials</em> →
+                                        create an <em>OAuth client ID (Web application)</em>, add <code
+                                            id="cal-origin-hint">http://localhost:3000</code> to <em>Authorized
+                                            JavaScript origins</em>, and add your Gmail under <em>Audience → Test
+                                            users</em>.
+                                    </p>
+                                    <div class="cal-config-btns">
+                                        <button type="button" class="btn btn-primary ws-btn-sm cal-action-btn"
+                                            id="cal-save-btn">
+                                            <i class="bx bx-check"></i> Save Settings
+                                        </button>
+                                        <button type="button" class="btn btn-secondary ws-btn-sm cal-action-btn"
+                                            id="cal-reset-btn">
+                                            <i class="bx bx-reset"></i> Reset All
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
-                        <!-- Calendar iframe container -->
-                        <div class="ws-calendar-frame-wrap">
+                        <!-- Native API / OAuth Calendar View -->
+                        <div class="cal-api-view" id="cal-api-view" style="display: none;">
+                            <!-- Empty/Missing Auth Prompt -->
+                            <div class="cal-no-key-banner" id="cal-no-key-banner" style="display: none;">
+                                <div class="cal-no-key-content">
+                                    <i class="bxl bx-google" id="cal-banner-icon"></i>
+                                    <h3 id="cal-banner-title">Connect Your Google Calendar</h3>
+                                    <p id="cal-banner-desc">Add your Google OAuth Client ID and sign in to view all of
+                                        your personal and shared calendars.</p>
+                                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center;">
+                                        <button type="button" class="btn btn-primary ws-btn-sm cal-open-setup-btn"
+                                            id="cal-banner-signin-btn" style="display: none;">
+                                            <i class="bxl bx-google"></i> Sign in with Google
+                                        </button>
+                                        <button type="button" class="btn btn-primary ws-btn-sm cal-open-setup-btn"
+                                            id="cal-open-setup-btn">
+                                            <i class="bx bx-cog"></i> Open Calendar Settings
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- API Error / Loading Feedback -->
+                            <div class="cal-api-feedback" id="cal-api-feedback" style="display: none;"></div>
+
+                            <!-- Custom Calendar Grid + Events Sidebar -->
+                            <div class="cal-api-layout" id="cal-api-layout">
+                                <div class="cal-grid-panel">
+                                    <div class="cal-month-toolbar">
+                                        <div class="cal-month-nav">
+                                            <button type="button" class="btn-icon ws-btn-sm" id="cal-prev-month"
+                                                title="Previous month" aria-label="Previous month">
+                                                <i class="bx bx-chevron-left"></i>
+                                            </button>
+                                            <h3 class="cal-month-label" id="cal-month-label">Month Year</h3>
+                                            <button type="button" class="btn-icon ws-btn-sm" id="cal-next-month"
+                                                title="Next month" aria-label="Next month">
+                                                <i class="bx bx-chevron-right"></i>
+                                            </button>
+                                        </div>
+                                        <div class="cal-month-meta">
+                                            <span class="cal-events-summary" id="cal-events-summary">0 events</span>
+                                            <button type="button" class="btn btn-secondary ws-btn-sm cal-today-btn"
+                                                id="cal-today-btn">Today</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="cal-weekdays">
+                                        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                                    </div>
+                                    <div class="cal-grid-days" id="cal-grid-days">
+                                        <!-- Dynamically populated by script.js -->
+                                    </div>
+                                </div>
+
+                                <aside class="cal-agenda-panel">
+                                    <!-- Multi-Calendar Picker (shown when signed in via OAuth) -->
+                                    <div class="cal-picker-section" id="cal-picker-section" style="display: none;">
+                                        <div class="cal-agenda-header" style="margin-bottom: 0.35rem;">
+                                            <span><i class="bx bx-layer"></i> My Calendars</span>
+                                        </div>
+                                        <div class="cal-picker-list" id="cal-picker-list">
+                                            <!-- Calendar checkboxes injected by script.js -->
+                                        </div>
+                                        <div class="cal-agenda-divider" style="margin-top: 0.55rem;"></div>
+                                    </div>
+
+                                    <div class="cal-agenda-section">
+                                        <div class="cal-agenda-header">
+                                            <span id="cal-selected-date-label">Selected Day</span>
+                                        </div>
+                                        <div class="cal-events-list" id="cal-day-events-list">
+                                            <!-- Selected day events -->
+                                        </div>
+                                    </div>
+                                    <div class="cal-agenda-divider"></div>
+                                    <div class="cal-agenda-section cal-agenda-upcoming">
+                                        <div class="cal-agenda-header">
+                                            <span><i class="bx bx-list-ul"></i> This Month's Upcoming Events</span>
+                                        </div>
+                                        <div class="cal-events-list" id="cal-upcoming-list">
+                                            <!-- Upcoming events -->
+                                        </div>
+                                    </div>
+                                </aside>
+                            </div>
+                        </div>
+
+                        <!-- Calendar iframe container (Embed View) -->
+                        <div class="ws-calendar-frame-wrap" id="cal-embed-wrap">
                             <iframe id="google-calendar-iframe"
                                 src="https://calendar.google.com/calendar/embed?src=en.philippines%23holiday%40group.v.calendar.google.com&ctz=Asia%2FManila&showTitle=0&showNav=1&showDate=1&showPrint=0&showTabs=1&showCalendars=0"
                                 frameborder="0" scrolling="no" aria-label="Google Calendar">
@@ -318,8 +498,10 @@
                                 <div class="pm-toolbar-left">
                                     <div class="pm-search-box">
                                         <i class="bx bx-search"></i>
-                                        <input type="text" id="pm-search-input" placeholder="Search projects by title, description, or tag...">
-                                        <button type="button" class="pm-search-clear" id="pm-search-clear" style="display:none;" title="Clear search">
+                                        <input type="text" id="pm-search-input"
+                                            placeholder="Search projects by title, description, or tag...">
+                                        <button type="button" class="pm-search-clear" id="pm-search-clear"
+                                            style="display:none;" title="Clear search">
                                             <i class="bx bx-x"></i>
                                         </button>
                                     </div>
@@ -328,22 +510,26 @@
                                 <div class="pm-toolbar-right">
                                     <!-- View Switcher (Like File Explorer: Large Cards, Tiles, List) -->
                                     <div class="pm-view-switcher" role="group" aria-label="Explorer View Mode">
-                                        <button type="button" class="pm-view-btn active" data-view="cards" title="Large Cards View" aria-label="Large Cards View">
+                                        <button type="button" class="pm-view-btn active" data-view="cards"
+                                            title="Large Cards View" aria-label="Large Cards View">
                                             <i class="bx bx-grid-alt"></i>
                                             <span>Cards</span>
                                         </button>
-                                        <button type="button" class="pm-view-btn" data-view="tiles" title="Tiles View" aria-label="Tiles View">
+                                        <button type="button" class="pm-view-btn" data-view="tiles" title="Tiles View"
+                                            aria-label="Tiles View">
                                             <i class="bx bx-grid-horizontal"></i>
                                             <span>Tiles</span>
                                         </button>
-                                        <button type="button" class="pm-view-btn" data-view="list" title="List View" aria-label="List View">
+                                        <button type="button" class="pm-view-btn" data-view="list" title="List View"
+                                            aria-label="List View">
                                             <i class="bx bx-list-ul"></i>
                                             <span>List</span>
                                         </button>
                                     </div>
 
                                     <!-- Add New Project Button -->
-                                    <button type="button" class="btn btn-primary pm-add-btn" id="pm-add-btn" title="Add a new project">
+                                    <button type="button" class="btn btn-primary pm-add-btn" id="pm-add-btn"
+                                        title="Add a new project">
                                         <i class="bx bx-plus"></i>
                                         <span>New Project</span>
                                     </button>
@@ -380,10 +566,12 @@
                                 <div class="ws-card-header">
                                     <span class="ws-card-title"><i class="bx bx-filter-alt"></i> Filters</span>
                                     <div class="ws-header-actions">
-                                        <button type="button" class="btn-icon ws-btn-sm" id="pm-sidebar-add-btn" title="Add New Project" aria-label="Add New Project">
+                                        <button type="button" class="btn-icon ws-btn-sm" id="pm-sidebar-add-btn"
+                                            title="Add New Project" aria-label="Add New Project">
                                             <i class="bx bx-plus"></i>
                                         </button>
-                                        <button type="button" class="btn-icon ws-btn-sm" id="pm-reset-filters-btn" title="Reset all filters" style="display: none;">
+                                        <button type="button" class="btn-icon ws-btn-sm" id="pm-reset-filters-btn"
+                                            title="Reset all filters" style="display: none;">
                                             <i class="bx bx-reset"></i>
                                         </button>
                                     </div>
@@ -428,10 +616,12 @@
                                 <p class="dp-date-display" id="dp-date-display">Monday, November 2, 2026</p>
                             </div>
                             <div class="dp-header-actions">
-                                <button type="button" class="btn btn-secondary dp-btn" id="dp-template-btn" title="Load a recommended day template">
+                                <button type="button" class="btn btn-secondary dp-btn" id="dp-template-btn"
+                                    title="Load a recommended day template">
                                     <i class="bx bx-copy-alt"></i> <span>Sample Template</span>
                                 </button>
-                                <button type="button" class="btn btn-secondary dp-btn" id="dp-reset-btn" title="Start a fresh day plan">
+                                <button type="button" class="btn btn-secondary dp-btn" id="dp-reset-btn"
+                                    title="Start a fresh day plan">
                                     <i class="bx bx-refresh"></i> <span>Start Fresh Day</span>
                                 </button>
                             </div>
@@ -444,21 +634,28 @@
                             <div class="dp-col-schedule">
                                 <div class="ws-card dp-schedule-card">
                                     <div class="ws-card-header">
-                                        <span class="ws-card-title"><i class="bx bx-time-five"></i> Daily Timeline &amp; Time Blocks</span>
+                                        <span class="ws-card-title"><i class="bx bx-time-five"></i> Daily Timeline &amp;
+                                            Time Blocks</span>
                                         <div class="dp-progress-wrap">
-                                            <span class="dp-progress-text" id="dp-progress-text">0 of 0 completed (0%)</span>
+                                            <span class="dp-progress-text" id="dp-progress-text">0 of 0 completed
+                                                (0%)</span>
                                             <div class="dp-progress-bar">
-                                                <div class="dp-progress-fill" id="dp-progress-fill" style="width: 0%;"></div>
+                                                <div class="dp-progress-fill" id="dp-progress-fill" style="width: 0%;">
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
 
                                     <!-- Filter tabs for day periods -->
                                     <div class="dp-period-tabs" role="tablist">
-                                        <button type="button" class="dp-period-btn active" data-period="all">All Day</button>
-                                        <button type="button" class="dp-period-btn" data-period="morning">🌅 Morning</button>
-                                        <button type="button" class="dp-period-btn" data-period="afternoon">☀️ Afternoon</button>
-                                        <button type="button" class="dp-period-btn" data-period="evening">🌙 Evening</button>
+                                        <button type="button" class="dp-period-btn active" data-period="all">All
+                                            Day</button>
+                                        <button type="button" class="dp-period-btn" data-period="morning">🌅
+                                            Morning</button>
+                                        <button type="button" class="dp-period-btn" data-period="afternoon">☀️
+                                            Afternoon</button>
+                                        <button type="button" class="dp-period-btn" data-period="evening">🌙
+                                            Evening</button>
                                     </div>
 
                                     <!-- Dynamic Time Blocks List -->
@@ -470,12 +667,15 @@
                                     <form class="dp-quick-add-bar" id="dp-quick-add-form">
                                         <div class="dp-add-time-group">
                                             <i class="bx bx-time"></i>
-                                            <input type="text" class="dp-input" id="dp-input-time" placeholder="Time (e.g. 08:30 - 09:30)" required>
+                                            <input type="text" class="dp-input" id="dp-input-time"
+                                                placeholder="Time (e.g. 08:30 - 09:30)" required>
                                         </div>
                                         <div class="dp-add-task-group">
-                                            <input type="text" class="dp-input" id="dp-input-task" placeholder="What will you do?" required>
+                                            <input type="text" class="dp-input" id="dp-input-task"
+                                                placeholder="What will you do?" required>
                                         </div>
-                                        <select class="dp-select" id="dp-input-period" aria-label="Select period of day">
+                                        <select class="dp-select" id="dp-input-period"
+                                            aria-label="Select period of day">
                                             <option value="morning">🌅 Morning</option>
                                             <option value="afternoon">☀️ Afternoon</option>
                                             <option value="evening">🌙 Evening</option>
@@ -493,7 +693,8 @@
                                 <!-- Card 1: Today's Big 3 Priorities -->
                                 <div class="ws-card dp-card dp-big3-card">
                                     <div class="ws-card-header">
-                                        <span class="ws-card-title"><i class="bx bx-target-lock"></i> Top 3 Priorities</span>
+                                        <span class="ws-card-title"><i class="bx bx-target-lock"></i> Top 3
+                                            Priorities</span>
                                         <span class="dp-badge-focus">Must-Win</span>
                                     </div>
                                     <p class="dp-card-intro">If you only achieve 3 things today, what must they be?</p>
@@ -505,8 +706,10 @@
                                 <!-- Card 2: Morning Routine & Daily Habits -->
                                 <div class="ws-card dp-card dp-habits-card">
                                     <div class="ws-card-header">
-                                        <span class="ws-card-title"><i class="bx bx-check-circle"></i> Daily Habits &amp; Routine</span>
-                                        <button type="button" class="btn-icon ws-btn-sm" id="dp-add-habit-btn" title="Add a custom habit">
+                                        <span class="ws-card-title"><i class="bx bx-check-circle"></i> Daily Habits
+                                            &amp; Routine</span>
+                                        <button type="button" class="btn-icon ws-btn-sm" id="dp-add-habit-btn"
+                                            title="Add a custom habit">
                                             <i class="bx bx-plus"></i>
                                         </button>
                                     </div>
@@ -519,13 +722,160 @@
                                 <div class="ws-card dp-card dp-scratchpad-card">
                                     <div class="ws-card-header">
                                         <span class="ws-card-title"><i class="bx bx-notepad"></i> Day Scratchpad</span>
-                                        <span class="dp-autosave-indicator" id="dp-autosave-indicator"><i class="bx bx-check"></i> Auto-saved</span>
+                                        <span class="dp-autosave-indicator" id="dp-autosave-indicator"><i
+                                                class="bx bx-check"></i> Auto-saved</span>
                                     </div>
-                                    <textarea class="dp-scratchpad" id="dp-scratchpad" placeholder="Quick ideas, reminders, notes as your day unfolds..." rows="4"></textarea>
+                                    <textarea class="dp-scratchpad" id="dp-scratchpad"
+                                        placeholder="Quick ideas, reminders, notes as your day unfolds..."
+                                        rows="4"></textarea>
                                 </div>
 
                             </div>
 
+                        </div>
+                    </div>
+                </section>
+
+                <!-- =============================================
+                     TYPING TEST SECTION (Monkeytype-inspired)
+                     ============================================= -->
+                <section id="typing-test" class="ws-section" style="display: none;">
+                    <div class="ws-card tt-shell">
+                        <!-- Top Mode & Config Bar -->
+                        <div class="tt-topbar">
+                            <div class="tt-config-bar" id="tt-config-bar">
+                                <div class="tt-config-group">
+                                    <button type="button" class="tt-cfg-btn" id="tt-toggle-punct" title="Include punctuation">
+                                        <span>@</span> punctuation
+                                    </button>
+                                    <button type="button" class="tt-cfg-btn" id="tt-toggle-nums" title="Include numbers">
+                                        <span>#</span> numbers
+                                    </button>
+                                </div>
+                                <div class="tt-cfg-divider"></div>
+                                <div class="tt-config-group" id="tt-mode-group">
+                                    <button type="button" class="tt-cfg-btn active" data-tt-mode="time">
+                                        <i class="bx bx-time-five"></i> time
+                                    </button>
+                                    <button type="button" class="tt-cfg-btn" data-tt-mode="words">
+                                        <i class="bx bx-font"></i> words
+                                    </button>
+                                    <button type="button" class="tt-cfg-btn" data-tt-mode="quote">
+                                        <i class="bx bxs-quote-alt-left"></i> quote
+                                    </button>
+                                </div>
+                                <div class="tt-cfg-divider"></div>
+                                <div class="tt-config-group" id="tt-subopts-group">
+                                    <!-- Sub-options dynamically rendered (15/30/60/120 or 10/25/50/100 or short/medium/long) -->
+                                </div>
+                            </div>
+
+                            <div class="tt-pb-pill" id="tt-pb-pill" title="Your personal best for this mode">
+                                <i class="bx bx-trophy"></i>
+                                <span id="tt-pb-label">PB: -- WPM</span>
+                            </div>
+                        </div>
+
+                        <!-- Active Typing Stage -->
+                        <div class="tt-stage" id="tt-stage">
+                            <div class="tt-live-bar">
+                                <div class="tt-live-primary" id="tt-live-counter">30</div>
+                                <div class="tt-live-metrics">
+                                    <span><strong id="tt-live-wpm">0</strong> wpm</span>
+                                    <span><strong id="tt-live-acc">100%</strong> acc</span>
+                                </div>
+                            </div>
+
+                            <div class="tt-words-box" id="tt-words-box" tabindex="0">
+                                <input type="text" id="tt-input" class="tt-hidden-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Typing test input">
+                                <div class="tt-words-viewport" id="tt-words-viewport">
+                                    <div class="tt-caret" id="tt-caret"></div>
+                                    <div class="tt-words" id="tt-words">
+                                        <!-- Words rendered by script.js -->
+                                    </div>
+                                </div>
+                                <div class="tt-blur-overlay" id="tt-blur-overlay">
+                                    <i class="bx bx-pointer"></i>
+                                    <span>Click here or press any key to focus</span>
+                                </div>
+                            </div>
+
+                            <div class="tt-stage-actions">
+                                <button type="button" class="tt-restart-btn" id="tt-restart-btn" title="Restart Test (Tab)">
+                                    <i class="bx bx-revision"></i>
+                                </button>
+                                <span class="tt-hotkey-hint"><kbd>Tab</kbd> to restart</span>
+                            </div>
+                        </div>
+
+                        <!-- Post-Test Results Stage -->
+                        <div class="tt-results" id="tt-results" style="display: none;">
+                            <div class="tt-results-main">
+                                <div class="tt-results-hero">
+                                    <div class="tt-hero-stat">
+                                        <span class="tt-hero-label">wpm</span>
+                                        <span class="tt-hero-val" id="tt-res-wpm">0</span>
+                                    </div>
+                                    <div class="tt-hero-stat">
+                                        <span class="tt-hero-label">acc</span>
+                                        <span class="tt-hero-val" id="tt-res-acc">0%</span>
+                                    </div>
+                                    <div class="tt-new-pb-badge" id="tt-new-pb-badge" style="display: none;">
+                                        <i class="bx bx-crown"></i> New Personal Best!
+                                    </div>
+                                </div>
+
+                                <div class="tt-chart-wrap">
+                                    <svg class="tt-chart-svg" id="tt-chart-svg" viewBox="0 0 600 170" preserveAspectRatio="none" aria-label="WPM over time chart"></svg>
+                                    <div class="tt-chart-legend">
+                                        <span><i class="tt-dot-wpm"></i> WPM</span>
+                                        <span><i class="tt-dot-raw"></i> Raw</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="tt-results-breakdown">
+                                <div class="tt-detail-stat">
+                                    <span class="tt-detail-label">test type</span>
+                                    <span class="tt-detail-val" id="tt-res-type">time 30</span>
+                                </div>
+                                <div class="tt-detail-stat">
+                                    <span class="tt-detail-label">raw</span>
+                                    <span class="tt-detail-val" id="tt-res-raw">0</span>
+                                </div>
+                                <div class="tt-detail-stat">
+                                    <span class="tt-detail-label">characters</span>
+                                    <span class="tt-detail-val" id="tt-res-chars" title="correct / incorrect / extra / missed">0/0/0/0</span>
+                                </div>
+                                <div class="tt-detail-stat">
+                                    <span class="tt-detail-label">consistency</span>
+                                    <span class="tt-detail-val" id="tt-res-consistency">0%</span>
+                                </div>
+                                <div class="tt-detail-stat">
+                                    <span class="tt-detail-label">time</span>
+                                    <span class="tt-detail-val" id="tt-res-time">30s</span>
+                                </div>
+                            </div>
+
+                            <div class="tt-results-actions">
+                                <button type="button" class="btn btn-primary tt-res-btn" id="tt-next-btn" title="Next Test (Tab)">
+                                    <i class="bx bx-chevrons-right"></i> Next Test
+                                </button>
+                                <button type="button" class="btn btn-secondary tt-res-btn" id="tt-repeat-btn" title="Repeat the same words">
+                                    <i class="bx bx-repeat"></i> Repeat Same
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Recent Runs Footer -->
+                        <div class="tt-history-bar" id="tt-history-bar">
+                            <div class="tt-history-header">
+                                <span><i class="bx bx-history"></i> Recent Tests</span>
+                                <button type="button" class="tt-clear-hist-btn" id="tt-clear-hist-btn" title="Clear typing history">Clear</button>
+                            </div>
+                            <div class="tt-history-chips" id="tt-history-chips">
+                                <!-- Recent test summary chips -->
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -537,7 +887,8 @@
                     <div class="pm-modal-dialog pm-details-dialog">
                         <div class="pm-details-banner" id="pm-details-banner">
                             <span class="pm-status-badge" id="pm-details-status">Active</span>
-                            <button type="button" class="pm-details-close-btn" id="pm-details-close-btn" title="Close" aria-label="Close">
+                            <button type="button" class="pm-details-close-btn" id="pm-details-close-btn" title="Close"
+                                aria-label="Close">
                                 <i class="bx bx-x"></i>
                             </button>
                         </div>
@@ -556,21 +907,25 @@
                                 <h4 class="pm-details-subtitle"><i class="bx bx-link"></i> Project Link / Path</h4>
                                 <div class="pm-details-link-box">
                                     <i class="bx bx-globe"></i>
-                                    <a href="#" target="_blank" rel="noopener noreferrer" id="pm-details-link-url" class="pm-details-link-text"></a>
+                                    <a href="#" target="_blank" rel="noopener noreferrer" id="pm-details-link-url"
+                                        class="pm-details-link-text"></a>
                                 </div>
                             </div>
 
                             <div class="pm-details-footer">
                                 <div class="pm-details-actions-left">
-                                    <button type="button" class="btn btn-secondary text-danger" id="pm-details-delete-btn" title="Delete this project">
+                                    <button type="button" class="btn btn-secondary text-danger"
+                                        id="pm-details-delete-btn" title="Delete this project">
                                         <i class="bx bx-trash"></i> Delete
                                     </button>
                                 </div>
                                 <div class="pm-details-actions-right">
-                                    <button type="button" class="btn btn-secondary" id="pm-details-edit-btn" title="Edit this project">
+                                    <button type="button" class="btn btn-secondary" id="pm-details-edit-btn"
+                                        title="Edit this project">
                                         <i class="bx bx-edit"></i> Edit Project
                                     </button>
-                                    <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary" id="pm-details-launch-btn">
+                                    <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary"
+                                        id="pm-details-launch-btn">
                                         <i class="bx bx-link-external"></i> Launch Project
                                     </a>
                                 </div>
@@ -586,7 +941,8 @@
                     <div class="pm-modal-dialog">
                         <div class="pm-modal-header">
                             <h3 id="pm-modal-title"><i class="bx bx-folder-plus"></i> New Project</h3>
-                            <button type="button" class="btn-icon ws-btn-sm" id="pm-modal-close-btn" title="Close modal" aria-label="Close modal">
+                            <button type="button" class="btn-icon ws-btn-sm" id="pm-modal-close-btn" title="Close modal"
+                                aria-label="Close modal">
                                 <i class="bx bx-x"></i>
                             </button>
                         </div>
@@ -595,29 +951,34 @@
 
                             <div class="form-group">
                                 <label for="pm-form-title">Project Title *</label>
-                                <input type="text" id="pm-form-title" class="form-control" placeholder="e.g. Japanese Learning Website" required>
+                                <input type="text" id="pm-form-title" class="form-control"
+                                    placeholder="e.g. Japanese Learning Website" required>
                             </div>
 
                             <div class="form-group">
                                 <label for="pm-form-link">Project Link or Path</label>
-                                <input type="text" id="pm-form-link" class="form-control" placeholder="e.g. ../japanese-language-website/index.html or https://...">
+                                <input type="text" id="pm-form-link" class="form-control"
+                                    placeholder="e.g. ../japanese-language-website/index.html or https://...">
                             </div>
 
                             <div class="form-group">
                                 <label>Project Image / Thumbnail</label>
                                 <!-- Drag and Drop Zone -->
-                                <div class="pm-image-dropzone" id="pm-image-dropzone" title="Drag & drop an image or click to choose">
+                                <div class="pm-image-dropzone" id="pm-image-dropzone"
+                                    title="Drag & drop an image or click to choose">
                                     <input type="file" id="pm-file-input" accept="image/*" style="display: none;">
-                                    
+
                                     <div class="pm-dropzone-prompt" id="pm-dropzone-prompt">
                                         <i class="bx bx-cloud-upload"></i>
-                                        <p><strong>Drag &amp; drop an image here</strong>, or <span class="pm-browse-link">browse</span></p>
+                                        <p><strong>Drag &amp; drop an image here</strong>, or <span
+                                                class="pm-browse-link">browse</span></p>
                                         <span class="pm-dropzone-hint">Supports PNG, JPG, WebP, GIF, SVG</span>
                                     </div>
 
                                     <div class="pm-dropzone-preview" id="pm-dropzone-preview" style="display: none;">
                                         <img id="pm-preview-img" src="" alt="Thumbnail preview">
-                                        <button type="button" class="pm-preview-remove-btn" id="pm-preview-remove-btn" title="Remove image">
+                                        <button type="button" class="pm-preview-remove-btn" id="pm-preview-remove-btn"
+                                            title="Remove image">
                                             <i class="bx bx-x"></i>
                                         </button>
                                     </div>
@@ -626,7 +987,8 @@
                                 <!-- Image URL Input Row -->
                                 <div class="pm-image-url-row">
                                     <span class="pm-url-label">Or paste image link / URL:</span>
-                                    <input type="text" id="pm-form-image" class="form-control" placeholder="e.g. https://images.unsplash.com/... or data:image...">
+                                    <input type="text" id="pm-form-image" class="form-control"
+                                        placeholder="e.g. https://images.unsplash.com/... or data:image...">
                                 </div>
                             </div>
 
@@ -642,20 +1004,72 @@
                                 </div>
                                 <div class="form-group" style="flex: 1.5;">
                                     <label for="pm-form-tags">Tags (comma separated)</label>
-                                    <input type="text" id="pm-form-tags" class="form-control" placeholder="e.g. Website, JavaScript, Front-end">
+                                    <input type="text" id="pm-form-tags" class="form-control"
+                                        placeholder="e.g. Website, JavaScript, Front-end">
                                 </div>
                             </div>
 
                             <div class="form-group">
                                 <label for="pm-form-desc">Description</label>
-                                <textarea id="pm-form-desc" class="form-control" rows="3" placeholder="Brief summary of what this project does..."></textarea>
+                                <textarea id="pm-form-desc" class="form-control" rows="3"
+                                    placeholder="Brief summary of what this project does..."></textarea>
                             </div>
 
                             <div class="pm-modal-footer">
                                 <button type="button" class="btn btn-secondary" id="pm-modal-cancel-btn">Cancel</button>
-                                <button type="submit" class="btn btn-primary" id="pm-modal-save-btn">Save Project</button>
+                                <button type="submit" class="btn btn-primary" id="pm-modal-save-btn">Save
+                                    Project</button>
                             </div>
                         </form>
+                    </div>
+                </div>
+
+                <!-- =============================================
+                     MODAL: WORKSPACE SETTINGS & BACKUP
+                     ============================================= -->
+                <div class="pm-modal-overlay" id="settings-modal" style="display: none;">
+                    <div class="pm-modal-dialog" style="max-width: 480px;">
+                        <div class="pm-modal-header">
+                            <h3><i class="bx bx-cog"></i> Workspace Data &amp; Settings</h3>
+                            <button type="button" class="btn-icon ws-btn-sm" id="settings-modal-close-btn" title="Close"
+                                aria-label="Close">
+                                <i class="bx bx-x"></i>
+                            </button>
+                        </div>
+                        <div class="pm-modal-body">
+                            <div class="ws-settings-info">
+                                <i class="bx bx-check-shield"></i>
+                                <div>
+                                    <strong>Auto-Save is Active</strong>
+                                    <p>Everything you edit (Notes, Task Schedule, Quick Tasks, Day Planner, Projects,
+                                        Calendar, and Theme) is automatically saved in this browser and restored when
+                                        you return.</p>
+                                </div>
+                            </div>
+
+                            <div class="ws-settings-actions-group">
+                                <span class="pm-filter-heading" style="margin-bottom: 0.5rem; display: block;">Backup
+                                    &amp; Restore</span>
+                                <p
+                                    style="font-size: var(--font-size-xs); color: var(--color-text-muted); margin-bottom: 0.75rem;">
+                                    Download a backup file if you want to move your data to another browser/device or
+                                    keep a copy before clearing browser history.
+                                </p>
+                                <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+                                    <button type="button" class="btn btn-primary ws-settings-btn" id="ws-export-btn">
+                                        <i class="bx bx-download"></i> Export Backup (.json)
+                                    </button>
+                                    <button type="button" class="btn btn-secondary ws-settings-btn" id="ws-import-btn">
+                                        <i class="bx bx-upload"></i> Import Backup
+                                    </button>
+                                    <input type="file" id="ws-import-file" accept=".json,application/json"
+                                        style="display: none;">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="pm-modal-footer">
+                            <button type="button" class="btn btn-secondary" id="settings-modal-done-btn">Close</button>
+                        </div>
                     </div>
                 </div>
 

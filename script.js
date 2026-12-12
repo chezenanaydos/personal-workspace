@@ -10,20 +10,129 @@
 document.addEventListener('DOMContentLoaded', () => {
 
     /* =========================================================
-       1. SIDEBAR TOGGLE
+       0. STORAGE HELPERS & UI PREFERENCES
+       ========================================================= */
+    const STORAGE_KEYS = [
+        'zen_notes_data',
+        'zen_active_note_id',
+        'ws-notepad',
+        'ws-schedule-tasks',
+        'ws-quick-tasks',
+        'ws-clock-12h',
+        'zen_day_planner_data',
+        'zen_custom_google_cal',
+        'zen_cal_api_key',
+        'zen_cal_id',
+        'zen_cal_mode',
+        'zen_cal_oauth_client_id',
+        'zen_cal_selected_ids',
+        'zen_projects_data',
+        'zen_pm_view',
+        'zen_active_section',
+        'zen_sidebar_collapsed',
+        'zen_theme',
+        'zen_sound_muted',
+        'zen_timer_state',
+        'zen_typing_config',
+        'zen_typing_pbs',
+        'zen_typing_history'
+    ];
+
+    function safeGet(key, fallback = null) {
+        try {
+            const val = localStorage.getItem(key);
+            return val !== null ? val : fallback;
+        } catch (e) {
+            return fallback;
+        }
+    }
+
+    function safeSet(key, value) {
+        try {
+            localStorage.setItem(key, value);
+            return true;
+        } catch (e) {
+            if (e && (e.name === 'QuotaExceededError' || e.code === 22)) {
+                alert('Browser storage is full. Consider removing large project images or exporting a backup from Settings.');
+            }
+            return false;
+        }
+    }
+
+    function safeGetJSON(key, fallback = null) {
+        try {
+            const raw = localStorage.getItem(key);
+            if (raw === null) return fallback;
+            return JSON.parse(raw);
+        } catch (e) {
+            return fallback;
+        }
+    }
+
+    function safeSetJSON(key, value) {
+        return safeSet(key, JSON.stringify(value));
+    }
+
+    /* =========================================================
+       1. SIDEBAR TOGGLE & THEME / SOUND PREFERENCES
        ========================================================= */
     const sidebar       = document.getElementById('workspace-sidebar');
     const sidebarToggle = document.getElementById('sidebar-toggle');
+    const themeToggle   = document.getElementById('theme-toggle');
+    const volumeToggle  = document.getElementById('volume-toggle');
 
-    // Start collapsed (brand hidden, icon shown)
-    document.body.classList.add('sidebar-collapsed');
-    if (sidebar) sidebar.classList.add('collapsed');
+    const savedSidebarCollapsed = safeGet('zen_sidebar_collapsed', 'true') !== 'false';
+    document.body.classList.toggle('sidebar-collapsed', savedSidebarCollapsed);
+    if (sidebar) sidebar.classList.toggle('collapsed', savedSidebarCollapsed);
+    if (sidebarToggle) sidebarToggle.setAttribute('aria-expanded', String(!savedSidebarCollapsed));
 
     if (sidebarToggle) {
         sidebarToggle.addEventListener('click', () => {
             const isCollapsed = document.body.classList.toggle('sidebar-collapsed');
             if (sidebar) sidebar.classList.toggle('collapsed', isCollapsed);
             sidebarToggle.setAttribute('aria-expanded', String(!isCollapsed));
+            safeSet('zen_sidebar_collapsed', String(isCollapsed));
+        });
+    }
+
+    function applyTheme(theme) {
+        const isDark = theme === 'dark';
+        document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+        document.body.classList.toggle('dark-mode', isDark);
+        if (themeToggle) {
+            const icon = themeToggle.querySelector('i');
+            const label = themeToggle.querySelector('span');
+            if (icon) icon.className = isDark ? 'bx bx-sun' : 'bx bx-moon';
+            if (label) label.textContent = isDark ? 'light' : 'mode';
+        }
+    }
+
+    let currentTheme = safeGet('zen_theme', 'light');
+    applyTheme(currentTheme);
+
+    if (themeToggle) {
+        themeToggle.addEventListener('click', () => {
+            currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+            applyTheme(currentTheme);
+            safeSet('zen_theme', currentTheme);
+        });
+    }
+
+    let isSoundMuted = safeGet('zen_sound_muted', 'false') === 'true';
+    function applyVolumeUI() {
+        if (!volumeToggle) return;
+        const icon = volumeToggle.querySelector('i');
+        const label = volumeToggle.querySelector('span');
+        if (icon) icon.className = isSoundMuted ? 'bx bx-volume-mute' : 'bx bx-volume-full';
+        if (label) label.textContent = isSoundMuted ? 'muted' : 'volume';
+    }
+    applyVolumeUI();
+
+    if (volumeToggle) {
+        volumeToggle.addEventListener('click', () => {
+            isSoundMuted = !isSoundMuted;
+            applyVolumeUI();
+            safeSet('zen_sound_muted', String(isSoundMuted));
         });
     }
 
@@ -34,37 +143,52 @@ document.addEventListener('DOMContentLoaded', () => {
     const sections    = document.querySelectorAll('.ws-section');
     const pageTitleEl = document.getElementById('page-title');
 
+    function activateSection(targetId, savePreference = true) {
+        const targetSec = Array.from(sections).find(s => s.id.toLowerCase() === targetId.toLowerCase());
+        if (!targetSec) return false;
+
+        const matchingLink = Array.from(navLinks).find(l => {
+            const h = l.getAttribute('href') || '';
+            return h.startsWith('#') && h.substring(1).toLowerCase() === targetSec.id.toLowerCase();
+        });
+
+        navLinks.forEach(l => l.classList.remove('active'));
+        if (matchingLink) matchingLink.classList.add('active');
+
+        sections.forEach(s => s.style.display = 'none');
+        targetSec.style.display = 'block';
+
+        if (pageTitleEl && matchingLink) {
+            const labelSpan = matchingLink.querySelector('span');
+            if (labelSpan) pageTitleEl.textContent = labelSpan.textContent.trim();
+        }
+
+        if (savePreference) safeSet('zen_active_section', targetSec.id);
+        if (targetSec.id === 'typing-test') {
+            window.dispatchEvent(new CustomEvent('zen:typing-test-shown'));
+        }
+        return true;
+    }
+
     navLinks.forEach(link => {
         link.addEventListener('click', (e) => {
             const href = link.getAttribute('href') || '';
             if (href.startsWith('#')) {
                 const targetId = href.substring(1);
-                // Case-insensitive match for section id (e.g. Workspace vs workspace, calendar)
-                const targetSec = Array.from(sections).find(s => s.id.toLowerCase() === targetId.toLowerCase());
-
-                if (targetSec) {
+                if (activateSection(targetId, true)) {
                     e.preventDefault();
-
-                    // Switch active class
-                    navLinks.forEach(l => l.classList.remove('active'));
-                    link.classList.add('active');
-
-                    // Show target section, hide others
-                    sections.forEach(s => s.style.display = 'none');
-                    targetSec.style.display = 'block';
-
-                    // Update header title text
-                    const labelSpan = link.querySelector('span');
-                    if (pageTitleEl && labelSpan) {
-                        pageTitleEl.textContent = labelSpan.textContent.trim();
-                    }
                 }
             }
         });
     });
 
+    const savedSection = safeGet('zen_active_section');
+    if (savedSection) {
+        activateSection(savedSection, false);
+    }
+
     /* =========================================================
-       3. TIMER WIDGET
+       3. TIMER WIDGET (with saved inputs, alarm & remaining state)
        ========================================================= */
     const timerDisplay   = document.getElementById('timer-display');
     const timerHoursIn   = document.getElementById('timer-hours');
@@ -80,6 +204,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let timerRemaining   = 0;
         let timerAlarmOn     = false;
         let timerAlarmFiring = false;
+        let timerEndAt       = null;
         let audioCtx         = null;
 
         function getAudioCtx() {
@@ -88,6 +213,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         function playBeep(freq, dur) {
+            if (isSoundMuted) return;
             try {
                 const ctx  = getAudioCtx();
                 const osc  = ctx.createOscillator();
@@ -110,9 +236,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         function fmt(secs) {
-            const h = String(Math.floor(secs / 3600)).padStart(2, '0');
-            const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
-            const s = String(secs % 60).padStart(2, '0');
+            const safeSecs = Math.max(0, secs);
+            const h = String(Math.floor(safeSecs / 3600)).padStart(2, '0');
+            const m = String(Math.floor((safeSecs % 3600) / 60)).padStart(2, '0');
+            const s = String(safeSecs % 60).padStart(2, '0');
             return `${h}:${m}:${s}`;
         }
 
@@ -122,9 +249,48 @@ document.addEventListener('DOMContentLoaded', () => {
                  + (parseInt(timerSecondsIn.value)  || 0);
         }
 
+        function saveTimerState() {
+            safeSetJSON('zen_timer_state', {
+                hours: parseInt(timerHoursIn.value) || 0,
+                minutes: parseInt(timerMinutesIn.value) || 0,
+                seconds: parseInt(timerSecondsIn.value) || 0,
+                alarmOn: timerAlarmOn,
+                remaining: timerRemaining,
+                isRunning: Boolean(timerInterval),
+                endAt: timerEndAt
+            });
+        }
+
+        function updateAlarmUI() {
+            timerAlarmBtn.classList.toggle('alarm-active', timerAlarmOn);
+            timerAlarmBtn.title = timerAlarmOn ? 'Alarm On — click to disable' : 'Alarm Off';
+            timerAlarmBtn.querySelector('i').className = timerAlarmOn ? 'bx bx-bell' : 'bx bx-bell-slash';
+        }
+
         function stopAlarm() {
             timerAlarmFiring = false;
             timerDisplay.classList.remove('timer-alarm-fire');
+        }
+
+        function triggerTimerComplete() {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            timerEndAt = null;
+            timerRemaining = 0;
+            timerDisplay.textContent = '00:00:00';
+            timerDisplay.classList.remove('timer-running');
+            timerStartBtn.style.display = 'flex';
+            timerPauseBtn.style.display = 'none';
+            saveTimerState();
+            if (timerAlarmOn) {
+                timerAlarmFiring = true;
+                timerDisplay.classList.add('timer-alarm-fire');
+                playAlarmTone();
+                const loop = setInterval(() => {
+                    if (!timerAlarmFiring) { clearInterval(loop); return; }
+                    playAlarmTone();
+                }, 1200);
+            }
         }
 
         function startTimer() {
@@ -134,43 +300,39 @@ document.addEventListener('DOMContentLoaded', () => {
                 timerRemaining = getInputSecs();
                 if (timerRemaining === 0) return;
             }
+            timerEndAt = Date.now() + timerRemaining * 1000;
+            timerDisplay.textContent = fmt(timerRemaining);
             timerDisplay.classList.add('timer-running');
             timerStartBtn.style.display = 'none';
             timerPauseBtn.style.display = 'flex';
+            saveTimerState();
 
             timerInterval = setInterval(() => {
-                timerRemaining--;
+                timerRemaining = Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000));
                 timerDisplay.textContent = fmt(timerRemaining);
                 if (timerRemaining <= 0) {
-                    clearInterval(timerInterval);
-                    timerInterval = null;
-                    timerDisplay.classList.remove('timer-running');
-                    timerStartBtn.style.display = 'flex';
-                    timerPauseBtn.style.display = 'none';
-                    if (timerAlarmOn) {
-                        timerAlarmFiring = true;
-                        timerDisplay.classList.add('timer-alarm-fire');
-                        playAlarmTone();
-                        const loop = setInterval(() => {
-                            if (!timerAlarmFiring) { clearInterval(loop); return; }
-                            playAlarmTone();
-                        }, 1200);
-                    }
+                    triggerTimerComplete();
                 }
-            }, 1000);
+            }, 500);
         }
 
         function pauseTimer() {
+            if (timerEndAt) {
+                timerRemaining = Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000));
+            }
             clearInterval(timerInterval);
             timerInterval = null;
+            timerEndAt = null;
             timerDisplay.classList.remove('timer-running');
             timerStartBtn.style.display = 'flex';
             timerPauseBtn.style.display = 'none';
+            saveTimerState();
         }
 
         function resetTimer() {
             clearInterval(timerInterval);
             timerInterval = null;
+            timerEndAt = null;
             timerRemaining = 0;
             timerDisplay.classList.remove('timer-running');
             timerStartBtn.style.display = 'flex';
@@ -178,7 +340,12 @@ document.addEventListener('DOMContentLoaded', () => {
             stopAlarm();
             timerDisplay.textContent = '00:00:00';
             timerHoursIn.value = timerMinutesIn.value = timerSecondsIn.value = 0;
+            saveTimerState();
         }
+
+        [timerHoursIn, timerMinutesIn, timerSecondsIn].forEach(inp => {
+            if (inp) inp.addEventListener('input', saveTimerState);
+        });
 
         timerStartBtn.addEventListener('click', startTimer);
         timerPauseBtn.addEventListener('click', pauseTimer);
@@ -188,15 +355,238 @@ document.addEventListener('DOMContentLoaded', () => {
         timerAlarmBtn.addEventListener('click', () => {
             if (timerAlarmFiring) { stopAlarm(); return; }
             timerAlarmOn = !timerAlarmOn;
-            timerAlarmBtn.classList.toggle('alarm-active', timerAlarmOn);
-            timerAlarmBtn.title = timerAlarmOn ? 'Alarm On — click to disable' : 'Alarm Off';
-            timerAlarmBtn.querySelector('i').className = timerAlarmOn ? 'bx bx-bell' : 'bx bx-bell-slash';
+            updateAlarmUI();
+            saveTimerState();
         });
+
+        // Restore saved timer state
+        const savedTimer = safeGetJSON('zen_timer_state');
+        if (savedTimer) {
+            timerHoursIn.value = savedTimer.hours || 0;
+            timerMinutesIn.value = savedTimer.minutes || 0;
+            timerSecondsIn.value = savedTimer.seconds || 0;
+            timerAlarmOn = Boolean(savedTimer.alarmOn);
+            updateAlarmUI();
+
+            if (savedTimer.isRunning && savedTimer.endAt) {
+                const secsLeft = Math.ceil((savedTimer.endAt - Date.now()) / 1000);
+                if (secsLeft > 0) {
+                    timerRemaining = secsLeft;
+                    startTimer();
+                } else {
+                    timerRemaining = 0;
+                    timerDisplay.textContent = '00:00:00';
+                    saveTimerState();
+                }
+            } else if (savedTimer.remaining > 0) {
+                timerRemaining = savedTimer.remaining;
+                timerDisplay.textContent = fmt(timerRemaining);
+            }
+        }
     }
 
     function esc(str) {
         return (str || '').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
+
+    /* =========================================================
+       3B. WORKSPACE NOTES (Multi-note, rename, auto-save localStorage)
+       ========================================================= */
+    const notesSelect       = document.getElementById('notes-select');
+    const notesRenameInput  = document.getElementById('notes-rename-input');
+    const noteRenameBtn     = document.getElementById('note-rename-btn');
+    const noteAddBtn        = document.getElementById('note-add-btn');
+    const noteDeleteBtn     = document.getElementById('note-delete-btn');
+    const notepadArea       = document.getElementById('notepad-area');
+    const notesSaveBadge    = document.getElementById('notes-autosave-badge');
+
+    let notesList = safeGetJSON('zen_notes_data', null);
+    if (!Array.isArray(notesList) || notesList.length === 0) {
+        const legacyContent = safeGet('ws-notepad', '');
+        notesList = [
+            {
+                id: 'note_' + Date.now(),
+                title: 'Quick Notes',
+                content: legacyContent || '',
+                updatedAt: Date.now()
+            }
+        ];
+        safeSetJSON('zen_notes_data', notesList);
+    }
+
+    let activeNoteId = safeGet('zen_active_note_id');
+    if (!notesList.some(n => n.id === activeNoteId)) {
+        activeNoteId = notesList[0].id;
+        safeSet('zen_active_note_id', activeNoteId);
+    }
+
+    let notesBadgeTimer = null;
+    function flashNotesSaved() {
+        if (!notesSaveBadge) return;
+        notesSaveBadge.innerHTML = '<i class="bx bx-check"></i> Saved';
+        notesSaveBadge.classList.remove('is-saving');
+        clearTimeout(notesBadgeTimer);
+    }
+
+    function saveNotesData() {
+        safeSetJSON('zen_notes_data', notesList);
+        safeSet('zen_active_note_id', activeNoteId);
+        flashNotesSaved();
+    }
+
+    function getActiveNote() {
+        return notesList.find(n => n.id === activeNoteId) || notesList[0];
+    }
+
+    function renderNotesDropdown() {
+        if (!notesSelect) return;
+        notesSelect.innerHTML = '';
+        notesList.forEach(note => {
+            const opt = document.createElement('option');
+            opt.value = note.id;
+            opt.textContent = note.title || 'Untitled Note';
+            if (note.id === activeNoteId) opt.selected = true;
+            notesSelect.appendChild(opt);
+        });
+    }
+
+    function loadActiveNoteContent() {
+        const active = getActiveNote();
+        if (notepadArea && active) {
+            notepadArea.value = active.content || '';
+        }
+    }
+
+    function startNoteRename() {
+        if (!notesSelect || !notesRenameInput) return;
+        const active = getActiveNote();
+        if (!active) return;
+
+        notesSelect.style.display = 'none';
+        notesRenameInput.style.display = 'inline-block';
+        notesRenameInput.value = active.title || '';
+        notesRenameInput.focus();
+        notesRenameInput.select();
+    }
+
+    function finishNoteRename(commit) {
+        if (!notesSelect || !notesRenameInput) return;
+        if (notesRenameInput.style.display === 'none') return;
+
+        if (commit) {
+            const newTitle = notesRenameInput.value.trim();
+            const active = getActiveNote();
+            if (active && newTitle) {
+                active.title = newTitle;
+                active.updatedAt = Date.now();
+                saveNotesData();
+            }
+        }
+
+        notesRenameInput.style.display = 'none';
+        notesSelect.style.display = 'inline-block';
+        renderNotesDropdown();
+    }
+
+    if (notesSelect) {
+        notesSelect.addEventListener('change', () => {
+            activeNoteId = notesSelect.value;
+            safeSet('zen_active_note_id', activeNoteId);
+            loadActiveNoteContent();
+        });
+
+        // Support double-click and double-tap rename on the dropdown
+        notesSelect.addEventListener('dblclick', (e) => {
+            e.preventDefault();
+            startNoteRename();
+        });
+
+        let lastNoteTap = 0;
+        notesSelect.addEventListener('touchend', () => {
+            const now = Date.now();
+            if (now - lastNoteTap < 350) {
+                startNoteRename();
+            }
+            lastNoteTap = now;
+        });
+    }
+
+    if (noteRenameBtn) {
+        noteRenameBtn.addEventListener('click', startNoteRename);
+    }
+
+    if (notesRenameInput) {
+        notesRenameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                finishNoteRename(true);
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                finishNoteRename(false);
+            }
+        });
+        notesRenameInput.addEventListener('blur', () => finishNoteRename(true));
+    }
+
+    if (notepadArea) {
+        notepadArea.addEventListener('input', () => {
+            const active = getActiveNote();
+            if (active) {
+                active.content = notepadArea.value;
+                active.updatedAt = Date.now();
+                if (notesSaveBadge) {
+                    notesSaveBadge.innerHTML = '<i class="bx bx-loader-alt bx-spin"></i> Saving...';
+                    notesSaveBadge.classList.add('is-saving');
+                }
+                saveNotesData();
+            }
+        });
+    }
+
+    if (noteAddBtn) {
+        noteAddBtn.addEventListener('click', () => {
+            const newNote = {
+                id: 'note_' + Date.now(),
+                title: `Note ${notesList.length + 1}`,
+                content: '',
+                updatedAt: Date.now()
+            };
+            notesList.push(newNote);
+            activeNoteId = newNote.id;
+            saveNotesData();
+            renderNotesDropdown();
+            loadActiveNoteContent();
+            if (notepadArea) notepadArea.focus();
+        });
+    }
+
+    if (noteDeleteBtn) {
+        noteDeleteBtn.addEventListener('click', () => {
+            const active = getActiveNote();
+            if (!active) return;
+
+            if (active.content && active.content.trim().length > 0) {
+                if (!confirm(`Delete note "${active.title}"?`)) return;
+            }
+
+            if (notesList.length <= 1) {
+                active.title = 'Quick Notes';
+                active.content = '';
+                active.updatedAt = Date.now();
+            } else {
+                const idx = notesList.findIndex(n => n.id === active.id);
+                notesList.splice(idx, 1);
+                activeNoteId = notesList[Math.max(0, idx - 1)].id;
+            }
+
+            saveNotesData();
+            renderNotesDropdown();
+            loadActiveNoteContent();
+        });
+    }
+
+    renderNotesDropdown();
+    loadActiveNoteContent();
 
     /* =========================================================
        4. DAY PLANNER — Daily Intentions, Time Blocks, Habits & Scratchpad
@@ -260,10 +650,10 @@ document.addEventListener('DOMContentLoaded', () => {
         localStorage.setItem('zen_day_planner_data', JSON.stringify(dayPlanner));
     }
 
-    let dpActivePeriod = 'all';
+    let dpActivePeriod = (dayPlanner && dayPlanner.filterPeriod) ? dayPlanner.filterPeriod : 'all';
 
     function saveDayPlanner() {
-        localStorage.setItem('zen_day_planner_data', JSON.stringify(dayPlanner));
+        safeSetJSON('zen_day_planner_data', dayPlanner);
         if (dpAutosaveBadge) {
             dpAutosaveBadge.innerHTML = '<i class="bx bx-check"></i> Auto-saved';
             dpAutosaveBadge.style.opacity = '1';
@@ -510,10 +900,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Period Filter Tabs
     dpPeriodBtns.forEach(btn => {
+        const periodVal = btn.getAttribute('data-period') || 'all';
+        btn.classList.toggle('active', periodVal === dpActivePeriod);
         btn.addEventListener('click', () => {
             dpPeriodBtns.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            dpActivePeriod = btn.getAttribute('data-period') || 'all';
+            dpActivePeriod = periodVal;
+            dayPlanner.filterPeriod = dpActivePeriod;
+            saveDayPlanner();
             renderTimeBlocks();
         });
     });
@@ -698,24 +1092,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const scheduleTbody  = document.getElementById('schedule-tbody');
     const scheduleAddBtn = document.getElementById('schedule-add-btn');
 
+    const savedScheduleRaw = safeGet('ws-schedule-tasks', null);
     let scheduleTasks = [];
-    try {
-        scheduleTasks = JSON.parse(localStorage.getItem('ws-schedule-tasks') || '[]');
-    } catch(e) {
-        scheduleTasks = [];
-    }
-
-    if (!Array.isArray(scheduleTasks) || scheduleTasks.length === 0) {
+    if (savedScheduleRaw === null) {
         scheduleTasks = [
             { id: 1, name: 'Deep Work Session', time: '10:30AM-11:30AM', status: 'In Progress', done: false },
             { id: 2, name: 'Review emails & plan', time: '01:00PM-02:00PM', status: 'Pending', done: false },
             { id: 3, name: 'Wrap-up & notes review', time: '04:30PM-05:00PM', status: 'Pending', done: true }
         ];
-        localStorage.setItem('ws-schedule-tasks', JSON.stringify(scheduleTasks));
+        safeSetJSON('ws-schedule-tasks', scheduleTasks);
+    } else {
+        try {
+            const parsed = JSON.parse(savedScheduleRaw);
+            scheduleTasks = Array.isArray(parsed) ? parsed : [];
+        } catch(e) {
+            scheduleTasks = [];
+        }
     }
 
     function saveScheduleTasks() {
-        localStorage.setItem('ws-schedule-tasks', JSON.stringify(scheduleTasks));
+        safeSetJSON('ws-schedule-tasks', scheduleTasks);
     }
 
     const DRAG_HANDLE_SVG = `<svg class="ws-drag-dots" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="8.5" cy="5" r="2"/><circle cx="15.5" cy="5" r="2"/><circle cx="8.5" cy="12" r="2"/><circle cx="15.5" cy="12" r="2"/><circle cx="8.5" cy="19" r="2"/><circle cx="15.5" cy="19" r="2"/></svg>`;
@@ -820,23 +1216,25 @@ document.addEventListener('DOMContentLoaded', () => {
     const quickTaskList   = document.getElementById('quick-task-list');
     const quickTaskAddBtn = document.getElementById('quick-task-add-btn');
 
+    const savedQuickRaw = safeGet('ws-quick-tasks', null);
     let quickTasks = [];
-    try {
-        quickTasks = JSON.parse(localStorage.getItem('ws-quick-tasks') || '[]');
-    } catch(e) {
-        quickTasks = [];
-    }
-
-    if (!Array.isArray(quickTasks) || quickTasks.length === 0) {
+    if (savedQuickRaw === null) {
         quickTasks = [
             { id: 1, text: 'Brainstorm creative ideas', done: false },
             { id: 2, text: 'Review schedule for tomorrow', done: true }
         ];
-        localStorage.setItem('ws-quick-tasks', JSON.stringify(quickTasks));
+        safeSetJSON('ws-quick-tasks', quickTasks);
+    } else {
+        try {
+            const parsed = JSON.parse(savedQuickRaw);
+            quickTasks = Array.isArray(parsed) ? parsed : [];
+        } catch(e) {
+            quickTasks = [];
+        }
     }
 
     function saveQuickTasks() {
-        localStorage.setItem('ws-quick-tasks', JSON.stringify(quickTasks));
+        safeSetJSON('ws-quick-tasks', quickTasks);
     }
 
     function renderQuickTasks() {
@@ -969,75 +1367,764 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(updateScheduleClock, 1000);
 
     /* =========================================================
-       6. GOOGLE CALENDAR COMPONENT
+       6. GOOGLE CALENDAR COMPONENT (OAuth Client ID + API Key + Embed)
        ========================================================= */
-    const calConfigBtn     = document.getElementById('cal-config-btn');
-    const calConfigPanel   = document.getElementById('cal-config-panel');
-    const calUrlInput      = document.getElementById('cal-url-input');
-    const calSaveBtn       = document.getElementById('cal-save-btn');
-    const calResetBtn      = document.getElementById('cal-reset-btn');
-    const calIframe        = document.getElementById('google-calendar-iframe');
-    const calExternalLink  = document.getElementById('cal-external-link');
+    const calConfigBtn        = document.getElementById('cal-config-btn');
+    const calConfigPanel      = document.getElementById('cal-config-panel');
+    const calFileWarn         = document.getElementById('cal-file-protocol-warn');
+    const calOriginHint       = document.getElementById('cal-origin-hint');
+    const calOAuthClientInput = document.getElementById('cal-oauth-client-id-input');
+    const calOAuthSignInBtn   = document.getElementById('cal-oauth-signin-btn');
+    const calOAuthSignOutBtn  = document.getElementById('cal-oauth-signout-btn');
+    const calApiKeyInput      = document.getElementById('cal-api-key-input');
+    const calKeyToggleBtn     = document.getElementById('cal-key-toggle-btn');
+    const calUrlInput         = document.getElementById('cal-url-input');
+    const calSaveBtn          = document.getElementById('cal-save-btn');
+    const calResetBtn         = document.getElementById('cal-reset-btn');
+    const calIframe           = document.getElementById('google-calendar-iframe');
+    const calEmbedWrap        = document.getElementById('cal-embed-wrap');
+    const calApiView          = document.getElementById('cal-api-view');
+    const calApiLayout        = document.getElementById('cal-api-layout');
+    const calNoKeyBanner      = document.getElementById('cal-no-key-banner');
+    const calBannerTitle      = document.getElementById('cal-banner-title');
+    const calBannerDesc       = document.getElementById('cal-banner-desc');
+    const calBannerSignInBtn  = document.getElementById('cal-banner-signin-btn');
+    const calOpenSetupBtn     = document.getElementById('cal-open-setup-btn');
+    const calApiFeedback      = document.getElementById('cal-api-feedback');
+    const calStatusPill       = document.getElementById('cal-status-pill');
+    const calModeApiBtn       = document.getElementById('cal-mode-api-btn');
+    const calModeEmbedBtn     = document.getElementById('cal-mode-embed-btn');
+    const calRefreshBtn       = document.getElementById('cal-refresh-btn');
+    const calPrevMonthBtn     = document.getElementById('cal-prev-month');
+    const calNextMonthBtn     = document.getElementById('cal-next-month');
+    const calTodayBtn         = document.getElementById('cal-today-btn');
+    const calMonthLabel       = document.getElementById('cal-month-label');
+    const calEventsSummary    = document.getElementById('cal-events-summary');
+    const calGridDays         = document.getElementById('cal-grid-days');
+    const calPickerSection    = document.getElementById('cal-picker-section');
+    const calPickerList       = document.getElementById('cal-picker-list');
+    const calSelectedDateLbl  = document.getElementById('cal-selected-date-label');
+    const calDayEventsList    = document.getElementById('cal-day-events-list');
+    const calUpcomingList     = document.getElementById('cal-upcoming-list');
 
+    const DEFAULT_CAL_ID  = 'en.philippines#holiday@group.v.calendar.google.com';
     const DEFAULT_CAL_URL = 'https://calendar.google.com/calendar/embed?src=en.philippines%23holiday%40group.v.calendar.google.com&ctz=Asia%2FManila&showTitle=0&showNav=1&showDate=1&showPrint=0&showTabs=1&showCalendars=0';
+    const OAUTH_SCOPE     = 'https://www.googleapis.com/auth/calendar.readonly';
+
+    let calOAuthClientId = safeGet('zen_cal_oauth_client_id', '');
+    let calApiKey        = safeGet('zen_cal_api_key', '');
+    let calId            = safeGet('zen_cal_id', '');
+    let calMode          = safeGet('zen_cal_mode', (calOAuthClientId || calApiKey) ? 'api' : 'embed');
+
+    let oauthToken       = safeGet('zen_cal_oauth_token', '');
+    let oauthExpiresAt   = Number(safeGet('zen_cal_oauth_expires', '0')) || 0;
+    let calUserCalendars = [];
+    let calSelectedIds   = safeGetJSON('zen_cal_selected_ids', null);
+
+    let calViewDate      = new Date();
+    calViewDate.setDate(1);
+    let calSelectedYMD   = toYMD(new Date());
+    let calFetchedEvents = [];
+
+    if (calFileWarn && window.location.protocol === 'file:') {
+        calFileWarn.style.display = 'flex';
+    }
+    if (calOriginHint && window.location.protocol.startsWith('http')) {
+        calOriginHint.textContent = window.location.origin;
+    }
+
+    function hasValidOAuthToken() {
+        return Boolean(oauthToken && Date.now() < (oauthExpiresAt - 30000));
+    }
+
+    function clearOAuthToken() {
+        oauthToken = '';
+        oauthExpiresAt = 0;
+        try {
+            localStorage.removeItem('zen_cal_oauth_token');
+            localStorage.removeItem('zen_cal_oauth_expires');
+        } catch (e) {}
+        updateOAuthButtons();
+    }
+
+    function updateOAuthButtons() {
+        const signedIn = hasValidOAuthToken();
+        if (calOAuthSignOutBtn) {
+            calOAuthSignOutBtn.style.display = signedIn ? 'inline-flex' : 'none';
+        }
+    }
+
+    function toYMD(d) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
+
+    function extractCalendarId(input) {
+        if (!input) return '';
+        let trimmed = input.trim();
+        const iframeSrcMatch = trimmed.match(/src=["']([^"']+)["']/i);
+        if (iframeSrcMatch) trimmed = iframeSrcMatch[1];
+
+        if (trimmed.includes('calendar.google.com/calendar/embed')) {
+            try {
+                const u = new URL(trimmed);
+                const src = u.searchParams.get('src');
+                if (src) return src;
+            } catch (e) {}
+        }
+        return trimmed;
+    }
 
     function buildEmbedUrl(input) {
         if (!input) return DEFAULT_CAL_URL;
         let trimmed = input.trim();
 
-        // If user pasted an iframe tag, extract the src attribute
         const iframeSrcMatch = trimmed.match(/src=["']([^"']+)["']/i);
         if (iframeSrcMatch) {
             trimmed = iframeSrcMatch[1];
         }
 
-        // If it's already an embed URL, return it
         if (trimmed.includes('calendar.google.com/calendar/embed')) {
             return trimmed;
         }
 
-        // If it's an email or calendar ID, build a clean embed URL
-        const calId = encodeURIComponent(trimmed);
-        return `https://calendar.google.com/calendar/embed?src=${calId}&ctz=Asia%2FManila&showTitle=0&showNav=1&showDate=1&showPrint=0&showTabs=1&showCalendars=0`;
+        const encodedId = encodeURIComponent(trimmed);
+        return `https://calendar.google.com/calendar/embed?src=${encodedId}&ctz=Asia%2FManila&showTitle=0&showNav=1&showDate=1&showPrint=0&showTabs=1&showCalendars=0`;
+    }
+
+    function setCalStatus(text, stateClass) {
+        if (!calStatusPill) return;
+        calStatusPill.textContent = text;
+        calStatusPill.className = 'cal-status-pill' + (stateClass ? ' ' + stateClass : '');
+    }
+
+    function showCalFeedback(message, type) {
+        if (!calApiFeedback) return;
+        if (!message) {
+            calApiFeedback.style.display = 'none';
+            calApiFeedback.innerHTML = '';
+            calApiFeedback.className = 'cal-api-feedback';
+            return;
+        }
+        const icon = type === 'error' ? 'bx-error-circle' : 'bx-loader-alt bx-spin';
+        calApiFeedback.className = `cal-api-feedback is-${type}`;
+        calApiFeedback.innerHTML = `<i class="bx ${icon}"></i> <span>${esc(message)}</span>`;
+        calApiFeedback.style.display = 'flex';
+    }
+
+    function getEventDateRangeYMD(ev) {
+        if (ev.start && ev.start.date) {
+            const startYMD = ev.start.date;
+            let endYMD = startYMD;
+            if (ev.end && ev.end.date) {
+                const [ey, em, ed] = ev.end.date.split('-').map(Number);
+                const excl = new Date(ey, em - 1, ed);
+                excl.setDate(excl.getDate() - 1);
+                endYMD = toYMD(excl);
+                if (endYMD < startYMD) endYMD = startYMD;
+            }
+            return { startYMD, endYMD, allDay: true };
+        }
+        if (ev.start && ev.start.dateTime) {
+            const s = new Date(ev.start.dateTime);
+            const e = (ev.end && ev.end.dateTime) ? new Date(ev.end.dateTime) : s;
+            return { startYMD: toYMD(s), endYMD: toYMD(e), allDay: false, startObj: s, endObj: e };
+        }
+        return null;
+    }
+
+    function formatEventTime(ev) {
+        const range = getEventDateRangeYMD(ev);
+        if (!range) return '';
+        if (range.allDay) return 'All Day';
+        const fmtOpts = { hour: 'numeric', minute: '2-digit' };
+        const startStr = range.startObj.toLocaleTimeString([], fmtOpts);
+        const endStr = range.endObj.toLocaleTimeString([], fmtOpts);
+        return startStr === endStr ? startStr : `${startStr} - ${endStr}`;
+    }
+
+    function getEventsForYMD(ymd) {
+        return calFetchedEvents.filter(ev => {
+            const r = getEventDateRangeYMD(ev);
+            if (!r) return false;
+            return ymd >= r.startYMD && ymd <= r.endYMD;
+        });
+    }
+
+    function renderEventCardHtml(ev, includeDate = false) {
+        const timeText = formatEventTime(ev);
+        const r = getEventDateRangeYMD(ev);
+        const datePrefix = includeDate && r ? `${r.startYMD} · ` : '';
+        const title = ev.summary || '(Untitled Event)';
+        const borderStyle = ev._calColor ? `style="border-left-color: ${esc(ev._calColor)};"` : '';
+        const calTag = ev._calName ? `<span class="cal-event-cal-tag">${esc(ev._calName)}</span>` : '';
+        const linkHtml = ev.htmlLink
+            ? `<a href="${esc(ev.htmlLink)}" target="_blank" rel="noopener noreferrer" title="Open in Google Calendar"><i class="bx bx-link-external"></i></a>`
+            : '';
+        const locHtml = ev.location
+            ? `<div class="cal-event-meta"><i class="bx bx-map"></i> <span>${esc(ev.location)}</span></div>`
+            : '';
+        const descText = (ev.description || '').replace(/<[^>]*>/g, '').trim();
+        const descHtml = descText
+            ? `<div class="cal-event-meta"><i class="bx bx-align-left"></i> <span>${esc(descText.slice(0, 140))}${descText.length > 140 ? '...' : ''}</span></div>`
+            : '';
+
+        return `
+            <div class="cal-event-card" ${borderStyle}>
+                <div class="cal-event-time">${esc(datePrefix + timeText)} ${calTag}</div>
+                <div class="cal-event-title">
+                    <span>${esc(title)}</span>
+                    ${linkHtml}
+                </div>
+                ${locHtml}
+                ${descHtml}
+            </div>
+        `;
+    }
+
+    function renderCalendarPicker() {
+        if (!calPickerSection || !calPickerList) return;
+
+        if (!calUserCalendars.length) {
+            calPickerSection.style.display = 'none';
+            calPickerList.innerHTML = '';
+            return;
+        }
+
+        calPickerSection.style.display = 'block';
+        calPickerList.innerHTML = calUserCalendars.map(cal => {
+            const checked = Array.isArray(calSelectedIds) && calSelectedIds.includes(cal.id);
+            const color = cal.backgroundColor || '#4f46e5';
+            const label = cal.summaryOverride || cal.summary || cal.id;
+            return `
+                <label class="cal-picker-item ${checked ? 'is-checked' : ''}" title="${esc(label)}">
+                    <input type="checkbox" value="${esc(cal.id)}" ${checked ? 'checked' : ''}>
+                    <span class="cal-picker-dot" style="background: ${esc(color)};"></span>
+                    <span class="cal-picker-name">${esc(label)}</span>
+                </label>
+            `;
+        }).join('');
+
+        calPickerList.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+            cb.addEventListener('change', () => {
+                const selected = Array.from(calPickerList.querySelectorAll('input[type="checkbox"]:checked')).map(i => i.value);
+                calSelectedIds = selected;
+                safeSetJSON('zen_cal_selected_ids', calSelectedIds);
+                cb.closest('.cal-picker-item').classList.toggle('is-checked', cb.checked);
+                fetchGoogleCalendarEvents(false);
+            });
+        });
+    }
+
+    function renderApiCalendarGrid() {
+        if (!calGridDays || !calMonthLabel) return;
+
+        const year = calViewDate.getFullYear();
+        const month = calViewDate.getMonth();
+        calMonthLabel.textContent = calViewDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+        if (calEventsSummary) {
+            calEventsSummary.textContent = `${calFetchedEvents.length} event${calFetchedEvents.length === 1 ? '' : 's'}`;
+        }
+
+        const firstDayOfMonth = new Date(year, month, 1);
+        const startWeekday = firstDayOfMonth.getDay();
+        const gridStart = new Date(year, month, 1 - startWeekday);
+        const todayYMD = toYMD(new Date());
+
+        let cellsHtml = '';
+        for (let i = 0; i < 42; i++) {
+            const cellDate = new Date(gridStart);
+            cellDate.setDate(gridStart.getDate() + i);
+            const ymd = toYMD(cellDate);
+            const isOther = cellDate.getMonth() !== month;
+            const isToday = ymd === todayYMD;
+            const isSelected = ymd === calSelectedYMD;
+            const dayEvents = getEventsForYMD(ymd);
+
+            const chips = dayEvents.slice(0, 2).map(ev => {
+                const chipStyle = ev._calColor
+                    ? `style="border-left: 3px solid ${esc(ev._calColor)};"`
+                    : '';
+                return `<div class="cal-day-chip" ${chipStyle} title="${esc(ev.summary || 'Event')}">${esc(ev.summary || 'Untitled')}</div>`;
+            }).join('');
+            const more = dayEvents.length > 2
+                ? `<div class="cal-day-more">+${dayEvents.length - 2} more</div>`
+                : '';
+
+            cellsHtml += `
+                <div class="cal-day-cell ${isOther ? 'is-other-month' : ''} ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''}" data-ymd="${ymd}">
+                    <span class="cal-day-num">${cellDate.getDate()}</span>
+                    ${chips}
+                    ${more}
+                </div>
+            `;
+        }
+
+        calGridDays.innerHTML = cellsHtml;
+        calGridDays.querySelectorAll('.cal-day-cell').forEach(cell => {
+            cell.addEventListener('click', () => {
+                calSelectedYMD = cell.getAttribute('data-ymd');
+                renderApiCalendarGrid();
+                renderApiAgenda();
+            });
+        });
+
+        renderApiAgenda();
+    }
+
+    function renderApiAgenda() {
+        if (calSelectedDateLbl && calSelectedYMD) {
+            const [y, m, d] = calSelectedYMD.split('-').map(Number);
+            const dt = new Date(y, m - 1, d);
+            calSelectedDateLbl.textContent = dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+        }
+
+        if (calDayEventsList) {
+            const selectedEvents = getEventsForYMD(calSelectedYMD);
+            if (selectedEvents.length === 0) {
+                calDayEventsList.innerHTML = `<div class="cal-empty-msg">No events scheduled for this day.</div>`;
+            } else {
+                calDayEventsList.innerHTML = selectedEvents.map(ev => renderEventCardHtml(ev, false)).join('');
+            }
+        }
+
+        if (calUpcomingList) {
+            const todayYMD = toYMD(new Date());
+            const upcoming = calFetchedEvents.filter(ev => {
+                const r = getEventDateRangeYMD(ev);
+                return r && r.endYMD >= todayYMD;
+            });
+
+            if (upcoming.length === 0) {
+                calUpcomingList.innerHTML = `<div class="cal-empty-msg">No upcoming events in this month.</div>`;
+            } else {
+                calUpcomingList.innerHTML = upcoming.slice(0, 15).map(ev => renderEventCardHtml(ev, true)).join('');
+            }
+        }
+    }
+
+    function showAuthBanner(mode) {
+        if (calNoKeyBanner) calNoKeyBanner.style.display = 'flex';
+        if (calApiLayout) calApiLayout.style.display = 'none';
+
+        if (mode === 'signin') {
+            if (calBannerTitle) calBannerTitle.textContent = 'Sign in to View Your Google Calendars';
+            if (calBannerDesc) {
+                calBannerDesc.textContent = window.location.protocol === 'file:'
+                    ? 'Open Zen Space via http://localhost:3000 (node personal-workspace/server.js), then click Sign in with Google.'
+                    : 'Your OAuth Client ID is saved. Click below to authorize read-only access to your private & shared calendars.';
+            }
+            if (calBannerSignInBtn) calBannerSignInBtn.style.display = 'inline-flex';
+            setCalStatus('Sign-In Needed', '');
+        } else {
+            if (calBannerTitle) calBannerTitle.textContent = 'Connect Your Google Calendar';
+            if (calBannerDesc) calBannerDesc.textContent = 'Add your Google OAuth Client ID to sign in and view all of your personal and shared calendars.';
+            if (calBannerSignInBtn) calBannerSignInBtn.style.display = 'none';
+            setCalStatus('Setup Needed', '');
+        }
+    }
+
+    function startGoogleOAuthSignIn() {
+        const clientIdInputVal = calOAuthClientInput ? calOAuthClientInput.value.trim() : '';
+        const targetClientId = clientIdInputVal || calOAuthClientId;
+
+        if (!targetClientId) {
+            alert('Please paste your Google OAuth Client ID first.');
+            if (calConfigPanel) calConfigPanel.style.display = 'block';
+            if (calOAuthClientInput) calOAuthClientInput.focus();
+            return;
+        }
+
+        if (window.location.protocol === 'file:') {
+            alert('Google OAuth cannot run from a file:// URL.\n\nPlease run "node personal-workspace/server.js" in your terminal and open http://localhost:3000 in your browser.');
+            return;
+        }
+
+        if (!window.google || !google.accounts || !google.accounts.oauth2) {
+            alert('Google Sign-In library is still loading or blocked. Check your internet connection and try again.');
+            return;
+        }
+
+        calOAuthClientId = targetClientId;
+        safeSet('zen_cal_oauth_client_id', calOAuthClientId);
+
+        try {
+            const client = google.accounts.oauth2.initTokenClient({
+                client_id: calOAuthClientId,
+                scope: OAUTH_SCOPE,
+                callback: (tokenResponse) => {
+                    if (tokenResponse && tokenResponse.error) {
+                        showCalFeedback(`Google Sign-In error: ${tokenResponse.error_description || tokenResponse.error}`, 'error');
+                        setCalStatus('Auth Error', 'is-error');
+                        return;
+                    }
+                    if (tokenResponse && tokenResponse.access_token) {
+                        oauthToken = tokenResponse.access_token;
+                        const ttlSec = Number(tokenResponse.expires_in) || 3500;
+                        oauthExpiresAt = Date.now() + ttlSec * 1000;
+                        safeSet('zen_cal_oauth_token', oauthToken);
+                        safeSet('zen_cal_oauth_expires', String(oauthExpiresAt));
+                        updateOAuthButtons();
+                        if (calConfigPanel) calConfigPanel.style.display = 'none';
+                        calUserCalendars = [];
+                        applyCalendarMode('api', true);
+                    }
+                }
+            });
+
+            client.requestAccessToken({ prompt: hasValidOAuthToken() ? '' : 'select_account' });
+        } catch (err) {
+            showCalFeedback(`Could not start Google OAuth: ${err.message || err}`, 'error');
+        }
+    }
+
+    async function fetchOAuthCalendarsAndEvents(forceListRefresh = false) {
+        if (!hasValidOAuthToken()) {
+            showCalFeedback('', '');
+            showAuthBanner('signin');
+            return;
+        }
+
+        if (calNoKeyBanner) calNoKeyBanner.style.display = 'none';
+        if (calApiLayout) calApiLayout.style.display = 'grid';
+
+        showCalFeedback('Loading your Google Calendars...', 'loading');
+
+        try {
+            if (forceListRefresh || calUserCalendars.length === 0) {
+                const listRes = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
+                    headers: { Authorization: `Bearer ${oauthToken}` }
+                });
+                const listData = await listRes.json();
+
+                if (listRes.status === 401) {
+                    clearOAuthToken();
+                    showCalFeedback('Your Google session expired. Click Sign in with Google to reconnect.', 'error');
+                    showAuthBanner('signin');
+                    return;
+                }
+
+                if (!listRes.ok) {
+                    const msg = (listData && listData.error && listData.error.message) || `HTTP ${listRes.status}`;
+                    showCalFeedback(`Could not load calendars: ${msg}`, 'error');
+                    setCalStatus('OAuth Error', 'is-error');
+                    return;
+                }
+
+                calUserCalendars = Array.isArray(listData.items) ? listData.items : [];
+
+                if (!Array.isArray(calSelectedIds)) {
+                    calSelectedIds = calUserCalendars
+                        .filter(c => c.primary || c.selected)
+                        .map(c => c.id);
+                    if (calSelectedIds.length === 0 && calUserCalendars.length > 0) {
+                        calSelectedIds = [calUserCalendars[0].id];
+                    }
+                    safeSetJSON('zen_cal_selected_ids', calSelectedIds);
+                }
+            }
+
+            renderCalendarPicker();
+
+            const activeCalendars = calUserCalendars.filter(c => calSelectedIds.includes(c.id));
+            if (activeCalendars.length === 0) {
+                calFetchedEvents = [];
+                showCalFeedback('', '');
+                setCalStatus('OAuth: 0 Selected', 'is-connected');
+                renderApiCalendarGrid();
+                return;
+            }
+
+            const year = calViewDate.getFullYear();
+            const month = calViewDate.getMonth();
+            const timeMin = new Date(year, month, -6, 0, 0, 0).toISOString();
+            const timeMax = new Date(year, month + 1, 7, 23, 59, 59).toISOString();
+
+            const results = await Promise.all(activeCalendars.map(async (cal) => {
+                const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal.id)}/events`
+                    + `?timeMin=${encodeURIComponent(timeMin)}`
+                    + `&timeMax=${encodeURIComponent(timeMax)}`
+                    + `&singleEvents=true&orderBy=startTime&maxResults=250`;
+
+                const res = await fetch(url, { headers: { Authorization: `Bearer ${oauthToken}` } });
+                if (res.status === 401) throw new Error('AUTH_EXPIRED');
+                if (!res.ok) return [];
+                const data = await res.json();
+                const items = Array.isArray(data.items) ? data.items : [];
+                const calName = cal.summaryOverride || cal.summary || '';
+                const calColor = cal.backgroundColor || '#4f46e5';
+                return items.map(ev => ({ ...ev, _calColor: calColor, _calName: calName }));
+            }));
+
+            const merged = results.flat();
+            merged.sort((a, b) => {
+                const aKey = (a.start && (a.start.dateTime || a.start.date)) || '';
+                const bKey = (b.start && (b.start.dateTime || b.start.date)) || '';
+                return aKey.localeCompare(bKey);
+            });
+
+            calFetchedEvents = merged;
+            showCalFeedback('', '');
+            setCalStatus(`Google Connected (${activeCalendars.length})`, 'is-connected');
+            renderApiCalendarGrid();
+        } catch (err) {
+            if (err && err.message === 'AUTH_EXPIRED') {
+                clearOAuthToken();
+                showCalFeedback('Your Google session expired. Click Sign in with Google to reconnect.', 'error');
+                showAuthBanner('signin');
+                return;
+            }
+            calFetchedEvents = [];
+            renderApiCalendarGrid();
+            showCalFeedback('Network error loading Google Calendar events.', 'error');
+            setCalStatus('Offline / Error', 'is-error');
+        }
+    }
+
+    async function fetchGoogleCalendarEvents(forceListRefresh = false) {
+        updateOAuthButtons();
+
+        if (calOAuthClientId) {
+            await fetchOAuthCalendarsAndEvents(forceListRefresh);
+            return;
+        }
+
+        if (calPickerSection) calPickerSection.style.display = 'none';
+
+        if (!calApiKey) {
+            showCalFeedback('', '');
+            showAuthBanner('setup');
+            return;
+        }
+
+        if (calNoKeyBanner) calNoKeyBanner.style.display = 'none';
+        if (calApiLayout) calApiLayout.style.display = 'grid';
+
+        const activeCalId = calId || DEFAULT_CAL_ID;
+        const year = calViewDate.getFullYear();
+        const month = calViewDate.getMonth();
+        const timeMin = new Date(year, month, -6, 0, 0, 0).toISOString();
+        const timeMax = new Date(year, month + 1, 7, 23, 59, 59).toISOString();
+
+        const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(activeCalId)}/events`
+            + `?key=${encodeURIComponent(calApiKey)}`
+            + `&timeMin=${encodeURIComponent(timeMin)}`
+            + `&timeMax=${encodeURIComponent(timeMax)}`
+            + `&singleEvents=true&orderBy=startTime&maxResults=250`;
+
+        showCalFeedback('Loading events from Google Calendar API...', 'loading');
+        renderApiCalendarGrid();
+
+        try {
+            const res = await fetch(endpoint);
+            const data = await res.json();
+
+            if (!res.ok) {
+                const apiMsg = (data && data.error && data.error.message) ? data.error.message : `HTTP ${res.status}`;
+                let friendly = `Google API Error (${res.status}): ${apiMsg}`;
+                if (res.status === 404) {
+                    friendly = `Calendar not found or private (404). For private calendars, add an OAuth Client ID above and Sign in with Google.`;
+                } else if (res.status === 400 || res.status === 403) {
+                    friendly = `API Key rejected (${res.status}): ${apiMsg}. Check Google Calendar API & key restrictions in Google Cloud Console.`;
+                }
+                calFetchedEvents = [];
+                renderApiCalendarGrid();
+                showCalFeedback(friendly, 'error');
+                setCalStatus('API Error', 'is-error');
+                return;
+            }
+
+            calFetchedEvents = Array.isArray(data.items) ? data.items : [];
+            showCalFeedback('', '');
+            setCalStatus(data.summary ? `API: ${data.summary}` : 'API Connected', 'is-connected');
+            renderApiCalendarGrid();
+        } catch (err) {
+            calFetchedEvents = [];
+            renderApiCalendarGrid();
+            showCalFeedback('Network error connecting to Google Calendar API. Check your internet connection.', 'error');
+            setCalStatus('Offline / Error', 'is-error');
+        }
+    }
+
+    function applyCalendarMode(mode, shouldSave = true) {
+        calMode = mode === 'api' ? 'api' : 'embed';
+        if (shouldSave) safeSet('zen_cal_mode', calMode);
+
+        if (calModeApiBtn) calModeApiBtn.classList.toggle('active', calMode === 'api');
+        if (calModeEmbedBtn) calModeEmbedBtn.classList.toggle('active', calMode === 'embed');
+
+        if (calMode === 'api') {
+            if (calEmbedWrap) calEmbedWrap.style.display = 'none';
+            if (calApiView) calApiView.style.display = 'flex';
+            if (calRefreshBtn) calRefreshBtn.style.display = (calOAuthClientId || calApiKey) ? 'inline-flex' : 'none';
+            fetchGoogleCalendarEvents(false);
+        } else {
+            if (calApiView) calApiView.style.display = 'none';
+            if (calEmbedWrap) calEmbedWrap.style.display = 'block';
+            if (calRefreshBtn) calRefreshBtn.style.display = 'none';
+            setCalStatus(calId ? 'Embed: Custom' : 'Embed Mode', '');
+        }
     }
 
     function loadSavedCalendar() {
-        if (!calIframe) return;
-        const savedUrl = localStorage.getItem('zen_custom_google_cal');
-        if (savedUrl) {
-            calIframe.src = savedUrl;
-            if (calUrlInput) calUrlInput.value = savedUrl;
+        const savedUrl = safeGet('zen_custom_google_cal', '');
+        if (calIframe) {
+            calIframe.src = savedUrl || DEFAULT_CAL_URL;
         }
+        if (calOAuthClientInput) calOAuthClientInput.value = calOAuthClientId || '';
+        if (calApiKeyInput) calApiKeyInput.value = calApiKey || '';
+        if (calUrlInput) calUrlInput.value = calId || savedUrl || '';
+
+        updateOAuthButtons();
+        applyCalendarMode(calMode, false);
     }
 
     if (calConfigBtn && calConfigPanel) {
         calConfigBtn.addEventListener('click', () => {
             const isHidden = calConfigPanel.style.display === 'none';
             calConfigPanel.style.display = isHidden ? 'block' : 'none';
-            if (isHidden && calUrlInput) calUrlInput.focus();
+            if (isHidden && calOAuthClientInput) calOAuthClientInput.focus();
         });
     }
 
-    if (calSaveBtn && calUrlInput && calIframe) {
+    if (calOpenSetupBtn && calConfigPanel) {
+        calOpenSetupBtn.addEventListener('click', () => {
+            calConfigPanel.style.display = 'block';
+            if (calOAuthClientInput) calOAuthClientInput.focus();
+        });
+    }
+
+    if (calOAuthSignInBtn) calOAuthSignInBtn.addEventListener('click', startGoogleOAuthSignIn);
+    if (calBannerSignInBtn) calBannerSignInBtn.addEventListener('click', startGoogleOAuthSignIn);
+
+    if (calOAuthSignOutBtn) {
+        calOAuthSignOutBtn.addEventListener('click', () => {
+            const tokenToRevoke = oauthToken;
+            clearOAuthToken();
+            calUserCalendars = [];
+            calFetchedEvents = [];
+            if (tokenToRevoke && window.google && google.accounts && google.accounts.oauth2) {
+                try { google.accounts.oauth2.revoke(tokenToRevoke, () => {}); } catch (e) {}
+            }
+            fetchGoogleCalendarEvents(false);
+        });
+    }
+
+    if (calKeyToggleBtn && calApiKeyInput) {
+        calKeyToggleBtn.addEventListener('click', () => {
+            const isHidden = calApiKeyInput.type === 'password';
+            calApiKeyInput.type = isHidden ? 'text' : 'password';
+            const icon = calKeyToggleBtn.querySelector('i');
+            if (icon) icon.className = isHidden ? 'bx bx-hide' : 'bx bx-show';
+        });
+    }
+
+    if (calModeApiBtn) calModeApiBtn.addEventListener('click', () => applyCalendarMode('api', true));
+    if (calModeEmbedBtn) calModeEmbedBtn.addEventListener('click', () => applyCalendarMode('embed', true));
+    if (calRefreshBtn) calRefreshBtn.addEventListener('click', () => fetchGoogleCalendarEvents(true));
+
+    if (calPrevMonthBtn) {
+        calPrevMonthBtn.addEventListener('click', () => {
+            calViewDate = new Date(calViewDate.getFullYear(), calViewDate.getMonth() - 1, 1);
+            fetchGoogleCalendarEvents(false);
+        });
+    }
+
+    if (calNextMonthBtn) {
+        calNextMonthBtn.addEventListener('click', () => {
+            calViewDate = new Date(calViewDate.getFullYear(), calViewDate.getMonth() + 1, 1);
+            fetchGoogleCalendarEvents(false);
+        });
+    }
+
+    if (calTodayBtn) {
+        calTodayBtn.addEventListener('click', () => {
+            const now = new Date();
+            calViewDate = new Date(now.getFullYear(), now.getMonth(), 1);
+            calSelectedYMD = toYMD(now);
+            fetchGoogleCalendarEvents(false);
+        });
+    }
+
+    if (calSaveBtn) {
         calSaveBtn.addEventListener('click', () => {
-            const val = calUrlInput.value.trim();
-            if (!val) {
-                alert('Please enter a Google Calendar email/ID or embed URL.');
+            const oauthVal = calOAuthClientInput ? calOAuthClientInput.value.trim() : '';
+            const keyVal = calApiKeyInput ? calApiKeyInput.value.trim() : '';
+            const rawCalVal = calUrlInput ? calUrlInput.value.trim() : '';
+
+            if (!oauthVal && !keyVal && !rawCalVal) {
+                alert('Please enter an OAuth Client ID, API Key, or Calendar ID / embed URL.');
                 return;
             }
-            const finalUrl = buildEmbedUrl(val);
-            calIframe.src = finalUrl;
-            localStorage.setItem('zen_custom_google_cal', finalUrl);
-            calConfigPanel.style.display = 'none';
+
+            if (oauthVal !== calOAuthClientId) {
+                clearOAuthToken();
+                calUserCalendars = [];
+            }
+
+            calOAuthClientId = oauthVal;
+            if (calOAuthClientId) {
+                safeSet('zen_cal_oauth_client_id', calOAuthClientId);
+            } else {
+                try { localStorage.removeItem('zen_cal_oauth_client_id'); } catch (e) {}
+            }
+
+            calApiKey = keyVal;
+            if (calApiKey) {
+                safeSet('zen_cal_api_key', calApiKey);
+            } else {
+                try { localStorage.removeItem('zen_cal_api_key'); } catch (e) {}
+            }
+
+            const parsedCalId = extractCalendarId(rawCalVal);
+            calId = parsedCalId;
+            if (calId) {
+                safeSet('zen_cal_id', calId);
+            } else {
+                try { localStorage.removeItem('zen_cal_id'); } catch (e) {}
+            }
+
+            if (rawCalVal && calIframe) {
+                const finalUrl = buildEmbedUrl(rawCalVal);
+                calIframe.src = finalUrl;
+                safeSet('zen_custom_google_cal', finalUrl);
+            }
+
+            if (calConfigPanel) calConfigPanel.style.display = 'none';
+
+            if (calOAuthClientId || calApiKey) {
+                applyCalendarMode('api', true);
+            } else {
+                applyCalendarMode('embed', true);
+            }
         });
     }
 
-    if (calResetBtn && calIframe) {
+    if (calResetBtn) {
         calResetBtn.addEventListener('click', () => {
-            calIframe.src = DEFAULT_CAL_URL;
+            calOAuthClientId = '';
+            calApiKey = '';
+            calId = '';
+            calUserCalendars = [];
+            calSelectedIds = null;
+            calFetchedEvents = [];
+            clearOAuthToken();
+            if (calOAuthClientInput) calOAuthClientInput.value = '';
+            if (calApiKeyInput) calApiKeyInput.value = '';
             if (calUrlInput) calUrlInput.value = '';
-            localStorage.removeItem('zen_custom_google_cal');
-            calConfigPanel.style.display = 'none';
+            if (calIframe) calIframe.src = DEFAULT_CAL_URL;
+            try {
+                localStorage.removeItem('zen_cal_oauth_client_id');
+                localStorage.removeItem('zen_cal_selected_ids');
+                localStorage.removeItem('zen_cal_api_key');
+                localStorage.removeItem('zen_cal_id');
+                localStorage.removeItem('zen_custom_google_cal');
+            } catch (e) {}
+            if (calConfigPanel) calConfigPanel.style.display = 'none';
+            applyCalendarMode('embed', true);
         });
     }
 
@@ -1201,9 +2288,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function saveProjectsToStorage(data) {
-        try {
-            localStorage.setItem('zen_projects_data', JSON.stringify(data));
-        } catch(e) {}
+        safeSetJSON('zen_projects_data', data);
     }
 
     function getRandomGradient() {
@@ -1477,7 +2562,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Downscale oversized images so localStorage doesn't exceed storage quotas
             const img = new Image();
             img.onload = () => {
-                const maxDim = 900;
+                const maxDim = 720;
                 let w = img.width;
                 let h = img.height;
                 if (w > maxDim || h > maxDim) {
@@ -1494,7 +2579,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 canvas.height = h;
                 const ctx = canvas.getContext('2d');
                 ctx.drawImage(img, 0, 0, w, h);
-                const optimizedData = canvas.toDataURL('image/jpeg', 0.88);
+                const optimizedData = canvas.toDataURL('image/jpeg', 0.82);
                 setProjectImagePreview(optimizedData);
             };
             img.onerror = () => {
@@ -1880,6 +2965,844 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Initialize Project Manager
     renderProjectManager();
+
+    /* =========================================================
+       7B. TYPING TEST (Monkeytype-inspired)
+       ========================================================= */
+    const ttStage          = document.getElementById('tt-stage');
+    const ttResults        = document.getElementById('tt-results');
+    const ttTogglePunct    = document.getElementById('tt-toggle-punct');
+    const ttToggleNums     = document.getElementById('tt-toggle-nums');
+    const ttModeBtns       = document.querySelectorAll('[data-tt-mode]');
+    const ttSuboptsGroup   = document.getElementById('tt-subopts-group');
+    const ttPbLabel        = document.getElementById('tt-pb-label');
+    const ttLiveCounter    = document.getElementById('tt-live-counter');
+    const ttLiveWpm        = document.getElementById('tt-live-wpm');
+    const ttLiveAcc        = document.getElementById('tt-live-acc');
+    const ttWordsBox       = document.getElementById('tt-words-box');
+    const ttWordsViewport  = document.getElementById('tt-words-viewport');
+    const ttWordsEl        = document.getElementById('tt-words');
+    const ttCaret          = document.getElementById('tt-caret');
+    const ttInput          = document.getElementById('tt-input');
+    const ttRestartBtn     = document.getElementById('tt-restart-btn');
+    const ttResWpm         = document.getElementById('tt-res-wpm');
+    const ttResAcc         = document.getElementById('tt-res-acc');
+    const ttNewPbBadge     = document.getElementById('tt-new-pb-badge');
+    const ttChartSvg       = document.getElementById('tt-chart-svg');
+    const ttResType        = document.getElementById('tt-res-type');
+    const ttResRaw         = document.getElementById('tt-res-raw');
+    const ttResChars       = document.getElementById('tt-res-chars');
+    const ttResConsistency = document.getElementById('tt-res-consistency');
+    const ttResTime        = document.getElementById('tt-res-time');
+    const ttNextBtn        = document.getElementById('tt-next-btn');
+    const ttRepeatBtn      = document.getElementById('tt-repeat-btn');
+    const ttHistoryChips   = document.getElementById('tt-history-chips');
+    const ttClearHistBtn   = document.getElementById('tt-clear-hist-btn');
+
+    if (ttWordsEl && ttInput) {
+        const TT_WORDS_BANK = [
+            'the','be','to','of','and','a','in','that','have','it','for','not','on','with','he','as','you','do','at',
+            'this','but','his','by','from','they','we','say','her','she','or','an','will','my','one','all','would',
+            'there','their','what','so','up','out','if','about','who','get','which','go','me','when','make','can',
+            'like','time','no','just','him','know','take','people','into','year','your','good','some','could','them',
+            'see','other','than','then','now','look','only','come','its','over','think','also','back','after','use',
+            'two','how','our','work','first','well','way','even','new','want','because','any','these','give','day',
+            'most','us','great','between','need','large','often','hand','high','place','hold','turn','where','much',
+            'before','move','right','boy','old','too','same','tell','does','set','three','air','play','small','end',
+            'put','home','read','land','here','must','big','such','follow','act','why','ask','men','change','went',
+            'light','kind','off','house','picture','try','again','animal','point','mother','world','near','build',
+            'self','earth','father','head','stand','own','page','should','country','found','answer','school','grow',
+            'study','still','learn','plant','cover','food','sun','four','thought','let','keep','eye','never','last',
+            'door','city','tree','cross','since','hard','start','might','story','saw','far','sea','draw','left',
+            'late','run','while','press','close','night','real','life','few','stop','open','seem','together','next',
+            'white','children','begin','walk','example','ease','paper','often','always','music','those','both','mark',
+            'book','letter','until','mile','river','car','feet','care','second','group','carry','took','rain','eat',
+            'room','friend','began','idea','fish','mountain','north','once','base','hear','horse','cut','sure','watch',
+            'color','face','wood','main','enough','plain','girl','usual','young','ready','above','ever','red','list',
+            'though','feel','talk','bird','soon','body','dog','family','direct','pose','leave','song','measure','state',
+            'product','black','short','numeral','class','wind','question','happen','complete','ship','area','half','rock',
+            'order','fire','south','problem','piece','told','knew','pass','top','whole','king','space','heard','best',
+            'hour','better','true','during','hundred','five','remember','step','early','west','ground','interest','reach',
+            'fast','verb','sing','listen','six','table','travel','less','morning','ten','simple','several','vowel','toward'
+        ];
+
+        const TT_QUOTES = {
+            short: [
+                'Simplicity is the ultimate sophistication. Clean code reads like well-written prose.',
+                'Focus on being productive instead of busy. Small steps every day build lasting momentum.',
+                'The secret of getting ahead is getting started. Break complex tasks into small manageable parts.',
+                'Do not wait for inspiration to strike. Start typing, keep moving, and clarity will follow.'
+            ],
+            medium: [
+                'Programs must be written for people to read, and only incidentally for machines to execute. Take care with names, structure, and simplicity.',
+                'Success is the sum of small efforts, repeated day in and day out. Consistency beats intensity whenever you are learning a difficult craft.',
+                'First, solve the problem. Then, write the code. Rushing straight to implementation without thinking clearly almost always slows you down later.'
+            ],
+            long: [
+                'We are what we repeatedly do. Excellence, then, is not an act, but a habit. When you practice carefully without rushing past mistakes, speed naturally follows accuracy and confidence grows.',
+                'Good design is as little design as possible. Less, but better, because it concentrates on the essential aspects, and the products are not burdened with non-essentials. Back to purity, back to simplicity.'
+            ]
+        };
+
+        const SUBOPTS_MAP = {
+            time: [15, 30, 60, 120],
+            words: [10, 25, 50, 100],
+            quote: ['short', 'medium', 'long']
+        };
+
+        let ttConfig = safeGetJSON('zen_typing_config', null) || {
+            mode: 'time',
+            subopt: 30,
+            punctuation: false,
+            numbers: false
+        };
+        if (!SUBOPTS_MAP[ttConfig.mode]) ttConfig.mode = 'time';
+        if (!SUBOPTS_MAP[ttConfig.mode].includes(ttConfig.subopt)) ttConfig.subopt = SUBOPTS_MAP[ttConfig.mode][0];
+
+        let ttPbs = safeGetJSON('zen_typing_pbs', {}) || {};
+        let ttHistory = safeGetJSON('zen_typing_history', []) || [];
+
+        let ttWordsState = [];
+        let ttWordEls = [];
+        let ttCurrentIdx = 0;
+        let ttStarted = false;
+        let ttFinished = false;
+        let ttStartTime = 0;
+        let ttTimerId = null;
+        let ttLastSampleSec = 0;
+        let ttSamples = []; // { sec, wpm, raw }
+        let ttKeystrokes = 0;
+        let ttCorrectKeys = 0;
+        let ttLineOffset = 0;
+        let ttCaretIdleTimer = null;
+        let ttSeedWordsCopy = [];
+
+        function getModeKey() {
+            return `${ttConfig.mode}_${ttConfig.subopt}`;
+        }
+
+        function saveTypingConfig() {
+            safeSetJSON('zen_typing_config', ttConfig);
+        }
+
+        function updatePbBadge() {
+            if (!ttPbLabel) return;
+            const pb = ttPbs[getModeKey()];
+            ttPbLabel.textContent = pb ? `PB: ${pb} WPM` : 'PB: -- WPM';
+        }
+
+        function renderHistoryBar() {
+            if (!ttHistoryChips) return;
+            if (!Array.isArray(ttHistory) || ttHistory.length === 0) {
+                ttHistoryChips.innerHTML = `<span style="font-size: var(--font-size-xs); color: var(--color-text-dim);">Complete a test to record your WPM history.</span>`;
+                return;
+            }
+            ttHistoryChips.innerHTML = ttHistory.slice(0, 10).map(item => `
+                <div class="tt-hist-chip" title="${esc(item.date || '')}">
+                    <strong>${item.wpm} wpm</strong>
+                    <span>${item.acc}%</span>
+                    <span>${esc(item.label)}</span>
+                </div>
+            `).join('');
+        }
+
+        function generateWords(count) {
+            const out = [];
+            let prev = '';
+            let capNext = true;
+            const punctMarks = [',', '.', ',', '.', ';', '!', '?'];
+
+            for (let i = 0; i < count; i++) {
+                let token = '';
+                if (ttConfig.numbers && Math.random() < 0.14) {
+                    const len = 1 + Math.floor(Math.random() * 4);
+                    token = String(Math.floor(Math.pow(10, len - 1) + Math.random() * 9 * Math.pow(10, len - 1)));
+                } else {
+                    let pick = '';
+                    do {
+                        pick = TT_WORDS_BANK[Math.floor(Math.random() * TT_WORDS_BANK.length)];
+                    } while (pick === prev);
+                    prev = pick;
+                    token = pick;
+
+                    if (ttConfig.punctuation) {
+                        if (capNext) {
+                            token = token.charAt(0).toUpperCase() + token.slice(1);
+                            capNext = false;
+                        }
+                        if (Math.random() < 0.18 && i < count - 1) {
+                            const p = punctMarks[Math.floor(Math.random() * punctMarks.length)];
+                            token += p;
+                            if (p === '.' || p === '!' || p === '?') capNext = true;
+                        }
+                    }
+                }
+                out.push(token);
+            }
+            return out;
+        }
+
+        function buildPromptWords() {
+            if (ttConfig.mode === 'quote') {
+                const pool = TT_QUOTES[ttConfig.subopt] || TT_QUOTES.medium;
+                const quote = pool[Math.floor(Math.random() * pool.length)];
+                return quote.split(/\s+/).filter(Boolean);
+            }
+            if (ttConfig.mode === 'words') {
+                return generateWords(Number(ttConfig.subopt) || 25);
+            }
+            return generateWords(70);
+        }
+
+        function createWordElement(wordObj) {
+            const wordDiv = document.createElement('div');
+            wordDiv.className = 'tt-word';
+            updateWordElement(wordDiv, wordObj, false);
+            return wordDiv;
+        }
+
+        function updateWordElement(wordDiv, wordObj, isCompletedError) {
+            const target = wordObj.target;
+            const typed = wordObj.typed;
+            let html = '';
+
+            for (let i = 0; i < target.length; i++) {
+                let cls = 'tt-letter';
+                if (i < typed.length) {
+                    cls += typed[i] === target[i] ? ' is-correct' : ' is-incorrect';
+                }
+                html += `<span class="${cls}">${esc(target[i])}</span>`;
+            }
+
+            if (typed.length > target.length) {
+                const extras = typed.slice(target.length, target.length + 12);
+                for (let j = 0; j < extras.length; j++) {
+                    html += `<span class="tt-letter is-extra">${esc(extras[j])}</span>`;
+                }
+            }
+
+            wordDiv.innerHTML = html;
+            wordDiv.classList.toggle('has-error', Boolean(isCompletedError));
+        }
+
+        function updateCaretPosition(isTypingNow = false) {
+            if (!ttCaret || !ttWordsEl || !ttWordsBox) return;
+            const activeWordEl = ttWordEls[ttCurrentIdx];
+            if (!activeWordEl) return;
+
+            const typedLen = ttWordsState[ttCurrentIdx].typed.length;
+            const letterEls = activeWordEl.querySelectorAll('.tt-letter');
+
+            let caretLeft = activeWordEl.offsetLeft;
+            let caretTop = activeWordEl.offsetTop;
+
+            if (typedLen > 0 && letterEls.length > 0) {
+                const refIdx = Math.min(typedLen - 1, letterEls.length - 1);
+                const refLetter = letterEls[refIdx];
+                caretLeft = activeWordEl.offsetLeft + refLetter.offsetLeft + refLetter.offsetWidth;
+            } else if (letterEls.length > 0) {
+                caretLeft = activeWordEl.offsetLeft + letterEls[0].offsetLeft;
+            }
+
+            const wordHeight = activeWordEl.offsetHeight || 48;
+            const maxLineShift = Math.max(0, activeWordEl.offsetTop - wordHeight);
+            if (activeWordEl.offsetTop - ttLineOffset > wordHeight * 1.5) {
+                ttLineOffset = maxLineShift;
+            } else if (activeWordEl.offsetTop < ttLineOffset) {
+                ttLineOffset = Math.max(0, activeWordEl.offsetTop);
+            }
+
+            ttWordsEl.style.transform = `translateY(-${ttLineOffset}px)`;
+
+            const caretHeight = ttCaret.offsetHeight || 30;
+            const verticalCenterOffset = Math.max(0, (wordHeight - caretHeight) / 2);
+            ttCaret.style.left = `${caretLeft}px`;
+            ttCaret.style.top = `${caretTop - ttLineOffset + verticalCenterOffset}px`;
+
+            if (isTypingNow) {
+                ttCaret.classList.add('is-typing');
+                clearTimeout(ttCaretIdleTimer);
+                ttCaretIdleTimer = setTimeout(() => ttCaret.classList.remove('is-typing'), 500);
+            }
+        }
+
+        function computeCurrentStats(elapsedSec) {
+            const safeSec = Math.max(elapsedSec, 0.5);
+            const mins = safeSec / 60;
+
+            let correctChars = 0;
+            let incorrectChars = 0;
+            let extraChars = 0;
+            let missedChars = 0;
+            let totalTyped = 0;
+
+            const limit = ttFinished ? Math.min(ttCurrentIdx + 1, ttWordsState.length) : ttCurrentIdx + 1;
+            for (let i = 0; i < limit; i++) {
+                const w = ttWordsState[i];
+                if (!w) continue;
+                const isPastWord = i < ttCurrentIdx || (ttFinished && i === ttCurrentIdx && w.typed.length > 0);
+                if (!isPastWord && w.typed.length === 0) continue;
+
+                totalTyped += w.typed.length;
+                if (i < ttCurrentIdx) totalTyped += 1; // space pressed
+
+                let wordAllCorrect = w.typed === w.target;
+                const minLen = Math.min(w.typed.length, w.target.length);
+                for (let j = 0; j < minLen; j++) {
+                    if (w.typed[j] === w.target[j]) correctChars++;
+                    else incorrectChars++;
+                }
+                if (w.typed.length > w.target.length) {
+                    extraChars += w.typed.length - w.target.length;
+                } else if (isPastWord && w.typed.length < w.target.length) {
+                    missedChars += w.target.length - w.typed.length;
+                }
+                if (i < ttCurrentIdx && wordAllCorrect) {
+                    correctChars += 1; // count valid space
+                }
+            }
+
+            const wpm = Math.max(0, Math.round((correctChars / 5) / mins));
+            const raw = Math.max(0, Math.round((totalTyped / 5) / mins));
+            const acc = ttKeystrokes > 0 ? Math.min(100, Math.round((ttCorrectKeys / ttKeystrokes) * 100)) : 100;
+
+            return { wpm, raw, acc, correctChars, incorrectChars, extraChars, missedChars };
+        }
+
+        function updateLiveUI() {
+            const elapsedSec = ttStarted ? (Date.now() - ttStartTime) / 1000 : 0;
+
+            if (ttLiveCounter) {
+                if (ttConfig.mode === 'time') {
+                    const left = Math.max(0, Math.ceil(Number(ttConfig.subopt) - elapsedSec));
+                    ttLiveCounter.textContent = String(left);
+                } else {
+                    ttLiveCounter.textContent = `${ttCurrentIdx}/${ttWordsState.length}`;
+                }
+            }
+
+            if (ttStarted) {
+                const stats = computeCurrentStats(elapsedSec);
+                if (ttLiveWpm) ttLiveWpm.textContent = String(stats.wpm);
+                if (ttLiveAcc) ttLiveAcc.textContent = `${stats.acc}%`;
+            } else {
+                if (ttLiveWpm) ttLiveWpm.textContent = '0';
+                if (ttLiveAcc) ttLiveAcc.textContent = '100%';
+            }
+        }
+
+        function renderSuboptions() {
+            if (!ttSuboptsGroup) return;
+            const opts = SUBOPTS_MAP[ttConfig.mode] || [];
+            ttSuboptsGroup.innerHTML = opts.map(val => `
+                <button type="button" class="tt-cfg-btn ${ttConfig.subopt === val ? 'active' : ''}" data-tt-subopt="${val}">
+                    ${val}
+                </button>
+            `).join('');
+
+            ttSuboptsGroup.querySelectorAll('[data-tt-subopt]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const raw = btn.getAttribute('data-tt-subopt');
+                    ttConfig.subopt = ttConfig.mode === 'quote' ? raw : Number(raw);
+                    saveTypingConfig();
+                    syncConfigButtonsUI();
+                    initTypingTest();
+                });
+            });
+        }
+
+        function syncConfigButtonsUI() {
+            if (ttTogglePunct) ttTogglePunct.classList.toggle('active', Boolean(ttConfig.punctuation));
+            if (ttToggleNums) ttToggleNums.classList.toggle('active', Boolean(ttConfig.numbers));
+
+            const isQuote = ttConfig.mode === 'quote';
+            if (ttTogglePunct) ttTogglePunct.style.display = isQuote ? 'none' : 'inline-flex';
+            if (ttToggleNums) ttToggleNums.style.display = isQuote ? 'none' : 'inline-flex';
+
+            ttModeBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-tt-mode') === ttConfig.mode);
+            });
+            renderSuboptions();
+            updatePbBadge();
+        }
+
+        function renderResultChart(samples) {
+            if (!ttChartSvg) return;
+            const w = 600;
+            const h = 170;
+            const pad = { top: 14, right: 12, bottom: 22, left: 34 };
+            const innerW = w - pad.left - pad.right;
+            const innerH = h - pad.top - pad.bottom;
+
+            if (!samples || samples.length < 2) {
+                const singleWpm = samples && samples[0] ? samples[0].wpm : 0;
+                samples = [
+                    { sec: 0, wpm: singleWpm, raw: singleWpm },
+                    { sec: 1, wpm: singleWpm, raw: singleWpm }
+                ];
+            }
+
+            const maxVal = Math.max(40, ...samples.map(s => Math.max(s.wpm, s.raw)));
+            const yMax = Math.ceil(maxVal / 20) * 20;
+
+            const toX = (idx) => pad.left + (idx / Math.max(1, samples.length - 1)) * innerW;
+            const toY = (val) => pad.top + innerH - (val / yMax) * innerH;
+
+            const wpmPts = samples.map((s, i) => `${toX(i).toFixed(1)},${toY(s.wpm).toFixed(1)}`).join(' ');
+            const rawPts = samples.map((s, i) => `${toX(i).toFixed(1)},${toY(s.raw).toFixed(1)}`).join(' ');
+            const areaPts = `${pad.left},${pad.top + innerH} ${wpmPts} ${toX(samples.length - 1).toFixed(1)},${pad.top + innerH}`;
+
+            let gridHtml = '';
+            const steps = 4;
+            for (let g = 0; g <= steps; g++) {
+                const val = Math.round((yMax / steps) * g);
+                const y = toY(val).toFixed(1);
+                gridHtml += `<line x1="${pad.left}" y1="${y}" x2="${w - pad.right}" y2="${y}" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3,3" />`;
+                gridHtml += `<text x="${pad.left - 6}" y="${Number(y) + 3}" text-anchor="end" font-size="10" fill="currentColor" opacity="0.55">${val}</text>`;
+            }
+
+            const dotsHtml = samples.map((s, i) =>
+                `<circle cx="${toX(i).toFixed(1)}" cy="${toY(s.wpm).toFixed(1)}" r="2.8" fill="var(--color-primary)" />`
+            ).join('');
+
+            ttChartSvg.innerHTML = `
+                ${gridHtml}
+                <polygon points="${areaPts}" fill="var(--color-primary)" fill-opacity="0.12" />
+                <polyline points="${rawPts}" fill="none" stroke="var(--color-text-dim)" stroke-width="1.8" stroke-dasharray="4,4" />
+                <polyline points="${wpmPts}" fill="none" stroke="var(--color-primary)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+                ${dotsHtml}
+            `;
+        }
+
+        function finishTypingTest() {
+            if (ttFinished) return;
+            ttFinished = true;
+            clearInterval(ttTimerId);
+            ttTimerId = null;
+
+            const elapsedSec = ttConfig.mode === 'time'
+                ? Number(ttConfig.subopt)
+                : Math.max(0.5, (Date.now() - ttStartTime) / 1000);
+
+            const stats = computeCurrentStats(elapsedSec);
+            if (ttSamples.length === 0 || ttSamples[ttSamples.length - 1].sec !== Math.round(elapsedSec)) {
+                ttSamples.push({ sec: Math.round(elapsedSec), wpm: stats.wpm, raw: stats.raw });
+            }
+
+            // Consistency calculation from per-second WPM variance
+            let consistency = 100;
+            const nonZero = ttSamples.map(s => s.wpm).filter(v => v > 0);
+            if (nonZero.length > 1) {
+                const mean = nonZero.reduce((a, b) => a + b, 0) / nonZero.length;
+                const variance = nonZero.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / nonZero.length;
+                const cv = mean > 0 ? (Math.sqrt(variance) / mean) * 100 : 0;
+                consistency = Math.max(0, Math.min(100, Math.round(100 - cv)));
+            }
+
+            const modeKey = getModeKey();
+            const prevPb = ttPbs[modeKey] || 0;
+            const isNewPb = stats.wpm > 0 && stats.wpm > prevPb;
+            if (isNewPb) {
+                ttPbs[modeKey] = stats.wpm;
+                safeSetJSON('zen_typing_pbs', ttPbs);
+                updatePbBadge();
+            }
+
+            const modeLabel = `${ttConfig.mode} ${ttConfig.subopt}` + (ttConfig.punctuation ? ' · punct' : '') + (ttConfig.numbers ? ' · num' : '');
+            ttHistory.unshift({
+                wpm: stats.wpm,
+                raw: stats.raw,
+                acc: stats.acc,
+                label: modeLabel,
+                date: new Date().toLocaleString()
+            });
+            ttHistory = ttHistory.slice(0, 15);
+            safeSetJSON('zen_typing_history', ttHistory);
+            renderHistoryBar();
+
+            if (ttResWpm) ttResWpm.textContent = String(stats.wpm);
+            if (ttResAcc) ttResAcc.textContent = `${stats.acc}%`;
+            if (ttNewPbBadge) ttNewPbBadge.style.display = isNewPb ? 'inline-flex' : 'none';
+            if (ttResType) ttResType.textContent = modeLabel;
+            if (ttResRaw) ttResRaw.textContent = String(stats.raw);
+            if (ttResChars) ttResChars.textContent = `${stats.correctChars}/${stats.incorrectChars}/${stats.extraChars}/${stats.missedChars}`;
+            if (ttResConsistency) ttResConsistency.textContent = `${consistency}%`;
+            if (ttResTime) ttResTime.textContent = `${Math.round(elapsedSec)}s`;
+
+            renderResultChart(ttSamples);
+
+            if (ttStage) ttStage.style.display = 'none';
+            if (ttResults) ttResults.style.display = 'flex';
+        }
+
+        function startTypingTimer() {
+            if (ttStarted) return;
+            ttStarted = true;
+            ttStartTime = Date.now();
+            ttLastSampleSec = 0;
+            ttSamples = [];
+
+            ttTimerId = setInterval(() => {
+                const elapsedSec = (Date.now() - ttStartTime) / 1000;
+                const wholeSec = Math.floor(elapsedSec);
+                if (wholeSec > ttLastSampleSec) {
+                    ttLastSampleSec = wholeSec;
+                    const snap = computeCurrentStats(elapsedSec);
+                    ttSamples.push({ sec: wholeSec, wpm: snap.wpm, raw: snap.raw });
+                }
+
+                updateLiveUI();
+
+                if (ttConfig.mode === 'time' && elapsedSec >= Number(ttConfig.subopt)) {
+                    finishTypingTest();
+                }
+            }, 200);
+        }
+
+        function initTypingTest(reuseSameWords = false) {
+            clearInterval(ttTimerId);
+            ttTimerId = null;
+            ttStarted = false;
+            ttFinished = false;
+            ttCurrentIdx = 0;
+            ttKeystrokes = 0;
+            ttCorrectKeys = 0;
+            ttLineOffset = 0;
+            ttSamples = [];
+
+            if (ttStage) ttStage.style.display = 'flex';
+            if (ttResults) ttResults.style.display = 'none';
+
+            const rawWords = (reuseSameWords && ttSeedWordsCopy.length > 0)
+                ? [...ttSeedWordsCopy]
+                : buildPromptWords();
+            ttSeedWordsCopy = [...rawWords];
+
+            ttWordsState = rawWords.map(w => ({ target: w, typed: '' }));
+            ttWordsEl.innerHTML = '';
+            ttWordsEl.style.transform = 'translateY(0px)';
+
+            ttWordEls = ttWordsState.map(wObj => {
+                const el = createWordElement(wObj);
+                ttWordsEl.appendChild(el);
+                return el;
+            });
+
+            ttInput.value = '';
+            updateLiveUI();
+            requestAnimationFrame(() => {
+                updateCaretPosition(false);
+                focusTypingInput();
+            });
+        }
+
+        function appendMoreWords(extraCount = 35) {
+            const more = generateWords(extraCount);
+            more.forEach(w => {
+                const obj = { target: w, typed: '' };
+                ttWordsState.push(obj);
+                const el = createWordElement(obj);
+                ttWordsEl.appendChild(el);
+                ttWordEls.push(el);
+            });
+        }
+
+        function focusTypingInput() {
+            if (!ttFinished && ttWordsBox && ttInput) {
+                ttWordsBox.classList.remove('is-blurred');
+                ttInput.focus();
+            }
+        }
+
+        if (ttWordsBox) {
+            ttWordsBox.addEventListener('click', focusTypingInput);
+        }
+
+        ttInput.addEventListener('focus', () => {
+            if (ttWordsBox) ttWordsBox.classList.remove('is-blurred');
+        });
+
+        ttInput.addEventListener('blur', () => {
+            if (!ttFinished && ttWordsBox) ttWordsBox.classList.add('is-blurred');
+        });
+
+        ttInput.addEventListener('keydown', (e) => {
+            if (ttFinished) return;
+
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                initTypingTest(false);
+                return;
+            }
+
+            if (e.key === ' ') {
+                e.preventDefault();
+                const currentWord = ttWordsState[ttCurrentIdx];
+                if (!currentWord || currentWord.typed.length === 0) return;
+
+                if (!ttStarted) startTypingTimer();
+                ttKeystrokes++;
+                if (currentWord.typed === currentWord.target) ttCorrectKeys++;
+
+                const hasErr = currentWord.typed !== currentWord.target;
+                updateWordElement(ttWordEls[ttCurrentIdx], currentWord, hasErr);
+
+                if (ttCurrentIdx >= ttWordsState.length - 1) {
+                    finishTypingTest();
+                    return;
+                }
+
+                ttCurrentIdx++;
+                if (ttConfig.mode === 'time' && ttWordsState.length - ttCurrentIdx < 20) {
+                    appendMoreWords(35);
+                }
+
+                ttInput.value = '';
+                updateLiveUI();
+                updateCaretPosition(true);
+                return;
+            }
+
+            if (e.key === 'Backspace') {
+                e.preventDefault();
+                const currentWord = ttWordsState[ttCurrentIdx];
+                if (!currentWord) return;
+
+                if (e.ctrlKey || e.altKey) {
+                    currentWord.typed = '';
+                } else if (currentWord.typed.length > 0) {
+                    currentWord.typed = currentWord.typed.slice(0, -1);
+                } else if (ttCurrentIdx > 0) {
+                    const prevWord = ttWordsState[ttCurrentIdx - 1];
+                    if (prevWord && prevWord.typed !== prevWord.target) {
+                        updateWordElement(ttWordEls[ttCurrentIdx], currentWord, false);
+                        ttCurrentIdx--;
+                        updateWordElement(ttWordEls[ttCurrentIdx], ttWordsState[ttCurrentIdx], false);
+                        updateLiveUI();
+                        updateCaretPosition(true);
+                        return;
+                    }
+                }
+
+                updateWordElement(ttWordEls[ttCurrentIdx], currentWord, false);
+                updateLiveUI();
+                updateCaretPosition(true);
+                return;
+            }
+
+            if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                e.preventDefault();
+                if (!ttStarted) startTypingTimer();
+
+                const currentWord = ttWordsState[ttCurrentIdx];
+                if (!currentWord) return;
+                if (currentWord.typed.length >= currentWord.target.length + 12) return;
+
+                const pos = currentWord.typed.length;
+                currentWord.typed += e.key;
+                ttKeystrokes++;
+                if (pos < currentWord.target.length && e.key === currentWord.target[pos]) {
+                    ttCorrectKeys++;
+                }
+
+                updateWordElement(ttWordEls[ttCurrentIdx], currentWord, false);
+                updateLiveUI();
+                updateCaretPosition(true);
+
+                // Auto-finish on the last word in words/quote mode once typed correctly
+                if (ttConfig.mode !== 'time' && ttCurrentIdx === ttWordsState.length - 1 && currentWord.typed === currentWord.target) {
+                    finishTypingTest();
+                }
+            }
+        });
+
+        // Handle mobile/IME input fallback if keydown gave 'Unidentified'
+        ttInput.addEventListener('input', () => {
+            if (ttFinished) { ttInput.value = ''; return; }
+            const val = ttInput.value;
+            if (!val) return;
+            ttInput.value = '';
+
+            for (const ch of val) {
+                if (ch === ' ') {
+                    ttInput.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+                } else {
+                    ttInput.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
+                }
+            }
+        });
+
+        if (ttTogglePunct) {
+            ttTogglePunct.addEventListener('click', () => {
+                ttConfig.punctuation = !ttConfig.punctuation;
+                saveTypingConfig();
+                syncConfigButtonsUI();
+                initTypingTest();
+            });
+        }
+
+        if (ttToggleNums) {
+            ttToggleNums.addEventListener('click', () => {
+                ttConfig.numbers = !ttConfig.numbers;
+                saveTypingConfig();
+                syncConfigButtonsUI();
+                initTypingTest();
+            });
+        }
+
+        ttModeBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const newMode = btn.getAttribute('data-tt-mode');
+                if (!SUBOPTS_MAP[newMode]) return;
+                ttConfig.mode = newMode;
+                if (!SUBOPTS_MAP[newMode].includes(ttConfig.subopt)) {
+                    ttConfig.subopt = newMode === 'time' ? 30 : (newMode === 'words' ? 25 : 'medium');
+                }
+                saveTypingConfig();
+                syncConfigButtonsUI();
+                initTypingTest();
+            });
+        });
+
+        if (ttRestartBtn) ttRestartBtn.addEventListener('click', () => initTypingTest(false));
+        if (ttNextBtn) ttNextBtn.addEventListener('click', () => initTypingTest(false));
+        if (ttRepeatBtn) ttRepeatBtn.addEventListener('click', () => initTypingTest(true));
+
+        if (ttClearHistBtn) {
+            ttClearHistBtn.addEventListener('click', () => {
+                ttHistory = [];
+                safeSetJSON('zen_typing_history', ttHistory);
+                renderHistoryBar();
+            });
+        }
+
+        // Global Tab-to-restart when Viewing Typing Test (and not typing inside another modal)
+        document.addEventListener('keydown', (e) => {
+            const ttSec = document.getElementById('typing-test');
+            if (!ttSec || ttSec.style.display === 'none') return;
+            const activeTag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+            if (activeTag === 'textarea' || (activeTag === 'input' && document.activeElement !== ttInput)) return;
+
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                initTypingTest(false);
+            } else if (!ttFinished && document.activeElement !== ttInput && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                focusTypingInput();
+            }
+        });
+
+        window.addEventListener('resize', () => {
+            const ttSec = document.getElementById('typing-test');
+            if (ttSec && ttSec.style.display !== 'none' && !ttFinished) {
+                updateCaretPosition(false);
+            }
+        });
+
+        window.addEventListener('zen:typing-test-shown', () => {
+            requestAnimationFrame(() => {
+                updateCaretPosition(false);
+                if (!ttFinished) focusTypingInput();
+            });
+        });
+
+        syncConfigButtonsUI();
+        renderHistoryBar();
+        initTypingTest(false);
+    }
+
+    /* =========================================================
+       8. SETTINGS, BACKUP EXPORT/IMPORT & UNLOAD FLUSH
+       ========================================================= */
+    const settingsBtn           = document.getElementById('settings-btn');
+    const settingsModal         = document.getElementById('settings-modal');
+    const settingsCloseBtn      = document.getElementById('settings-modal-close-btn');
+    const settingsDoneBtn       = document.getElementById('settings-modal-done-btn');
+    const wsExportBtn           = document.getElementById('ws-export-btn');
+    const wsImportBtn           = document.getElementById('ws-import-btn');
+    const wsImportFile          = document.getElementById('ws-import-file');
+
+    function closeSettingsModal() {
+        if (settingsModal) settingsModal.style.display = 'none';
+    }
+
+    if (settingsBtn && settingsModal) {
+        settingsBtn.addEventListener('click', () => {
+            settingsModal.style.display = 'flex';
+        });
+    }
+    if (settingsCloseBtn) settingsCloseBtn.addEventListener('click', closeSettingsModal);
+    if (settingsDoneBtn) settingsDoneBtn.addEventListener('click', closeSettingsModal);
+    if (settingsModal) {
+        settingsModal.addEventListener('click', (e) => {
+            if (e.target === settingsModal) closeSettingsModal();
+        });
+    }
+
+    if (wsExportBtn) {
+        wsExportBtn.addEventListener('click', () => {
+            const payload = {};
+            STORAGE_KEYS.forEach(k => {
+                const v = safeGet(k, null);
+                if (v !== null) payload[k] = v;
+            });
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const dateStamp = new Date().toISOString().slice(0, 10);
+            a.href = url;
+            a.download = `zen-space-backup-${dateStamp}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        });
+    }
+
+    if (wsImportBtn && wsImportFile) {
+        wsImportBtn.addEventListener('click', () => wsImportFile.click());
+        wsImportFile.addEventListener('change', () => {
+            const file = wsImportFile.files && wsImportFile.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!parsed || typeof parsed !== 'object') throw new Error('Invalid backup format');
+                    let restored = 0;
+                    Object.keys(parsed).forEach(k => {
+                        if (STORAGE_KEYS.includes(k) && typeof parsed[k] === 'string') {
+                            safeSet(k, parsed[k]);
+                            restored++;
+                        }
+                    });
+                    if (restored === 0) {
+                        alert('No valid workspace data found in that file.');
+                        return;
+                    }
+                    alert('Backup restored! Reloading workspace...');
+                    window.location.reload();
+                } catch (err) {
+                    alert('Could not read backup file. Make sure it is a valid Zen Space JSON backup.');
+                }
+            };
+            reader.readAsText(file);
+            wsImportFile.value = '';
+        });
+    }
+
+    // Flush any uncommitted edits when leaving or refreshing the page
+    window.addEventListener('beforeunload', () => {
+        if (notepadArea) {
+            const active = getActiveNote();
+            if (active) {
+                active.content = notepadArea.value;
+                saveNotesData();
+            }
+        }
+        saveScheduleTasks();
+        saveQuickTasks();
+        saveDayPlanner();
+    });
 
 });
 
