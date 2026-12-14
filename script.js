@@ -2287,7 +2287,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const pmTagsFilterList    = document.getElementById('pm-tags-filter-list');
     const pmResetFiltersBtn   = document.getElementById('pm-reset-filters-btn');
     const pmAddBtn            = document.getElementById('pm-add-btn');
-    const pmSidebarAddBtn     = document.getElementById('pm-sidebar-add-btn');
     const pmEmptyAddBtn       = document.getElementById('pm-empty-add-btn');
 
     // Modal elements
@@ -2997,18 +2996,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (pmAddBtn) {
         pmAddBtn.addEventListener('click', () => {
-            if (pmForm) pmForm.reset();
-            pmFormId.value = '';
-            setProjectImagePreview('');
-            if (pmModalTitle) {
-                pmModalTitle.innerHTML = `<i class="bx bx-folder-plus"></i> New Project`;
-            }
-            openModal();
-        });
-    }
-
-    if (pmSidebarAddBtn) {
-        pmSidebarAddBtn.addEventListener('click', () => {
             if (pmForm) pmForm.reset();
             pmFormId.value = '';
             setProjectImagePreview('');
