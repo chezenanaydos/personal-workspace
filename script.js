@@ -35,7 +35,9 @@ document.addEventListener('DOMContentLoaded', () => {
         'zen_timer_state',
         'zen_typing_config',
         'zen_typing_pbs',
-        'zen_typing_history'
+        'zen_typing_history',
+        'zen_finance_entries',
+        'zen_links_data'
     ];
 
     function safeGet(key, fallback = null) {
@@ -2510,6 +2512,20 @@ document.addEventListener('DOMContentLoaded', () => {
         if (filtered.length === 0) {
             pmContainer.style.display = 'none';
             if (pmEmptyState) pmEmptyState.style.display = 'flex';
+
+            // Hide the "Add Project" button inside the empty state whenever a
+            // filter/search is active (e.g. a status filter with 0 matches);
+            // show it only when there are truly no projects at all.
+            const hidingAdd = hasFilters || projects.length > 0;
+            if (pmEmptyAddBtn) {
+                pmEmptyAddBtn.style.display = hidingAdd ? 'none' : 'inline-flex';
+            }
+            const emptyText = pmEmptyState ? pmEmptyState.querySelector('p') : null;
+            if (emptyText) {
+                emptyText.textContent = hidingAdd
+                    ? 'Try resetting the search or category filters.'
+                    : 'Create your first project to get started.';
+            }
         } else {
             pmContainer.style.display = (currentView === 'list') ? 'flex' : 'grid';
             if (pmEmptyState) pmEmptyState.style.display = 'none';
@@ -3918,6 +3934,228 @@ document.addEventListener('DOMContentLoaded', () => {
             reader.readAsText(file);
             wsImportFile.value = '';
         });
+    }
+
+    /* =========================================================
+       FINANCE PAGE
+       ========================================================= */
+    const finForm        = document.getElementById('fin-entry-form');
+    const finLabelInput  = document.getElementById('fin-entry-label');
+    const finAmountInput = document.getElementById('fin-entry-amount');
+    const finTypeInput   = document.getElementById('fin-entry-type');
+    const finDateInput   = document.getElementById('fin-entry-date');
+    const finListEl      = document.getElementById('fin-entry-list');
+    const finEmptyEl     = document.getElementById('fin-empty');
+    const finCountEl     = document.getElementById('fin-entry-count');
+    const finIncomeEl    = document.getElementById('fin-total-income');
+    const finExpenseEl   = document.getElementById('fin-total-expense');
+    const finBalanceEl   = document.getElementById('fin-balance');
+    const finClearBtn    = document.getElementById('fin-clear-btn');
+
+    if (finForm) {
+        let finEntries = safeGetJSON('zen_finance_entries', []);
+        if (!Array.isArray(finEntries)) finEntries = [];
+
+        const moneyFormat = new Intl.NumberFormat(undefined, {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+
+        const saveFinance = () => safeSetJSON('zen_finance_entries', finEntries);
+
+        const renderFinance = () => {
+            let income = 0;
+            let expense = 0;
+            finListEl.innerHTML = '';
+
+            finEntries.forEach(entry => {
+                const amount = Number(entry.amount) || 0;
+                if (entry.type === 'income') income += amount;
+                else expense += amount;
+
+                const li = document.createElement('li');
+                li.className = 'fin-entry';
+                li.innerHTML = `
+                    <span class="fin-entry-main">
+                        <span class="fin-entry-label"></span>
+                        <span class="fin-entry-date"></span>
+                    </span>
+                    <span class="fin-entry-amount"></span>
+                    <button type="button" class="btn-icon ws-btn-sm" data-fin-remove
+                        title="Remove entry" aria-label="Remove entry">
+                        <i class="bx bx-x"></i>
+                    </button>`;
+                li.querySelector('.fin-entry-label').textContent = entry.label;
+                li.querySelector('.fin-entry-date').textContent = entry.date || '';
+                const amountEl = li.querySelector('.fin-entry-amount');
+                amountEl.textContent = (entry.type === 'income' ? '+' : '-') + moneyFormat.format(amount);
+                amountEl.classList.add(entry.type === 'income' ? 'fin-income' : 'fin-expense');
+                li.querySelector('[data-fin-remove]').addEventListener('click', () => {
+                    finEntries = finEntries.filter(item => item.id !== entry.id);
+                    saveFinance();
+                    renderFinance();
+                });
+                finListEl.appendChild(li);
+            });
+
+            finIncomeEl.textContent = moneyFormat.format(income);
+            finExpenseEl.textContent = moneyFormat.format(expense);
+
+            const balance = income - expense;
+            finBalanceEl.textContent = (balance < 0 ? '-' : '') + moneyFormat.format(Math.abs(balance));
+            finBalanceEl.classList.toggle('fin-income', balance > 0);
+            finBalanceEl.classList.toggle('fin-expense', balance < 0);
+
+            finCountEl.textContent = String(finEntries.length);
+            finEmptyEl.style.display = finEntries.length ? 'none' : 'block';
+            if (finClearBtn) finClearBtn.style.display = finEntries.length ? '' : 'none';
+        };
+
+        finForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const label = (finLabelInput.value || '').trim();
+            const amount = Number(finAmountInput.value);
+
+            if (!label) {
+                finLabelInput.focus();
+                return;
+            }
+            if (!isFinite(amount) || amount <= 0) {
+                finAmountInput.focus();
+                return;
+            }
+
+            finEntries.unshift({
+                id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+                label: label,
+                amount: amount,
+                type: finTypeInput.value === 'income' ? 'income' : 'expense',
+                date: finDateInput.value || ''
+            });
+
+            saveFinance();
+            renderFinance();
+            finForm.reset();
+            finDateInput.value = new Date().toISOString().slice(0, 10);
+            finTypeInput.value = 'expense';
+            finLabelInput.focus();
+        });
+
+        if (finClearBtn) {
+            finClearBtn.addEventListener('click', () => {
+                if (!finEntries.length) return;
+                if (!window.confirm('Delete all finance entries? This cannot be undone.')) return;
+                finEntries = [];
+                saveFinance();
+                renderFinance();
+            });
+        }
+
+        finDateInput.value = new Date().toISOString().slice(0, 10);
+        renderFinance();
+    }
+
+    /* =========================================================
+       OTHER LINKS PAGE
+       ========================================================= */
+    const lnkForm    = document.getElementById('lnk-form');
+    const lnkNameIn  = document.getElementById('lnk-name');
+    const lnkUrlIn   = document.getElementById('lnk-url');
+    const lnkHintEl  = document.getElementById('lnk-hint');
+    const lnkListEl  = document.getElementById('lnk-list');
+    const lnkEmptyEl = document.getElementById('lnk-empty');
+    const lnkCountEl = document.getElementById('lnk-count');
+
+    if (lnkForm) {
+        let savedLinks = safeGetJSON('zen_links_data', []);
+        if (!Array.isArray(savedLinks)) savedLinks = [];
+
+        const saveLinks = () => safeSetJSON('zen_links_data', savedLinks);
+
+        const showHint = (message) => {
+            lnkHintEl.textContent = message || '';
+            lnkHintEl.classList.toggle('show', Boolean(message));
+        };
+
+        const normalizeLink = (raw) => {
+            const value = (raw || '').trim();
+            if (!value) return '';
+            if (/^(https?:|mailto:|tel:|\/|\.{0,2}\/|#)/i.test(value)) return value;
+            if (/\s/.test(value)) return '';
+            return 'https://' + value;
+        };
+
+        const displayLink = (url) => {
+            try {
+                const parsed = new URL(url, window.location.href);
+                if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                    return parsed.hostname + (parsed.pathname !== '/' ? parsed.pathname : '');
+                }
+                return url;
+            } catch (err) {
+                return url;
+            }
+        };
+
+        const renderLinks = () => {
+            lnkListEl.innerHTML = '';
+
+            savedLinks.forEach(link => {
+                const item = document.createElement('div');
+                item.className = 'lnk-item';
+                item.innerHTML = `
+                    <a class="lnk-open" target="_blank" rel="noopener noreferrer">
+                        <span class="lnk-icon"><i class="bx bx-link-alt"></i></span>
+                        <span class="lnk-text">
+                            <span class="lnk-name"></span>
+                            <span class="lnk-url"></span>
+                        </span>
+                    </a>
+                    <button type="button" class="btn-icon ws-btn-sm" data-lnk-remove
+                        title="Remove link" aria-label="Remove link">
+                        <i class="bx bx-trash"></i>
+                    </button>`;
+
+                const anchor = item.querySelector('.lnk-open');
+                anchor.href = link.url;
+                item.querySelector('.lnk-name').textContent = link.name;
+                item.querySelector('.lnk-url').textContent = displayLink(link.url);
+                item.querySelector('[data-lnk-remove]').addEventListener('click', () => {
+                    savedLinks = savedLinks.filter(saved => saved.id !== link.id);
+                    saveLinks();
+                    renderLinks();
+                });
+                lnkListEl.appendChild(item);
+            });
+
+            lnkCountEl.textContent = String(savedLinks.length);
+            lnkEmptyEl.style.display = savedLinks.length ? 'none' : 'block';
+        };
+
+        lnkForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const url = normalizeLink(lnkUrlIn.value);
+            if (!url) {
+                showHint('Please enter a valid link, like github.com or ./page/index.html');
+                lnkUrlIn.focus();
+                return;
+            }
+            showHint('');
+
+            const name = (lnkNameIn.value || '').trim() || displayLink(url);
+            savedLinks.unshift({
+                id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+                name: name,
+                url: url
+            });
+
+            saveLinks();
+            renderLinks();
+            lnkForm.reset();
+            lnkUrlIn.focus();
+        });
+
+        renderLinks();
     }
 
     // Flush any uncommitted edits when leaving or refreshing the page

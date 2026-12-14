@@ -144,6 +144,24 @@
             <!-- Nav Separator -->
             <div class="separator"></div>
 
+            <!-- Extra Pages -->
+            <div class="navigation-buttons">
+                <ul>
+                    <li>
+                        <a href="#finance">
+                            <i class="bx bx-wallet"></i>
+                            <span>Finance</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#other-links">
+                            <i class="bx bx-link-alt"></i>
+                            <span>Other Links</span>
+                        </a>
+                    </li>
+                </ul>
+            </div>
+
             <!-- Nav Footer Controls -->
             <div class="nav-footer">
                 <button class="footer-btn" id="theme-toggle" title="Theme" aria-label="Toggle light or dark mode">
@@ -930,6 +948,134 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- =============================================
+                     FINANCE SECTION
+                     ============================================= -->
+                <section id="finance" class="ws-section" style="display: none;">
+                    <div class="pg-container">
+                        <div class="pg-grid">
+
+                            <!-- Money Overview -->
+                            <div class="ws-card pg-span-2">
+                                <div class="ws-card-header">
+                                    <span class="ws-card-title"><i class="bx bx-wallet"></i> Money Overview</span>
+                                    <div class="ws-header-actions">
+                                        <button type="button" class="btn-icon ws-btn-sm" id="fin-clear-btn"
+                                            title="Delete all entries" aria-label="Delete all entries"
+                                            style="display: none;">
+                                            <i class="bx bx-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="fin-stats">
+                                    <div class="fin-stat">
+                                        <span class="fin-stat-label">Income</span>
+                                        <span class="fin-stat-value fin-income" id="fin-total-income">0.00</span>
+                                    </div>
+                                    <div class="fin-stat">
+                                        <span class="fin-stat-label">Expenses</span>
+                                        <span class="fin-stat-value fin-expense" id="fin-total-expense">0.00</span>
+                                    </div>
+                                    <div class="fin-stat">
+                                        <span class="fin-stat-label">Balance</span>
+                                        <span class="fin-stat-value" id="fin-balance">0.00</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Add Entry -->
+                            <div class="ws-card">
+                                <div class="ws-card-header">
+                                    <span class="ws-card-title"><i class="bx bx-plus-circle"></i> Add Entry</span>
+                                </div>
+                                <form id="fin-entry-form" class="fin-form" novalidate autocomplete="off">
+                                    <div class="fin-field">
+                                        <label for="fin-entry-label">What for</label>
+                                        <input type="text" id="fin-entry-label" class="fin-input"
+                                            placeholder="e.g. Groceries, Salary" required>
+                                    </div>
+                                    <div class="fin-field-row">
+                                        <div class="fin-field">
+                                            <label for="fin-entry-amount">Amount</label>
+                                            <input type="number" id="fin-entry-amount" class="fin-input"
+                                                placeholder="0.00" min="0" step="0.01" required>
+                                        </div>
+                                        <div class="fin-field">
+                                            <label for="fin-entry-type">Type</label>
+                                            <select id="fin-entry-type" class="fin-input">
+                                                <option value="expense">Expense</option>
+                                                <option value="income">Income</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="fin-field">
+                                        <label for="fin-entry-date">Date</label>
+                                        <input type="date" id="fin-entry-date" class="fin-input">
+                                    </div>
+                                    <button type="submit" class="btn btn-primary fin-submit">
+                                        <i class="bx bx-plus"></i> Add Entry
+                                    </button>
+                                </form>
+                            </div>
+
+                            <!-- Entries -->
+                            <div class="ws-card">
+                                <div class="ws-card-header">
+                                    <span class="ws-card-title"><i class="bx bx-list-ul"></i> Entries</span>
+                                    <span class="pg-count" id="fin-entry-count">0</span>
+                                </div>
+                                <ul class="fin-entry-list" id="fin-entry-list"></ul>
+                                <p class="pg-empty" id="fin-empty">No entries yet. Add your first one on the left.</p>
+                            </div>
+
+                        </div>
+                    </div>
+                </section>
+
+                <!-- =============================================
+                     OTHER LINKS SECTION
+                     ============================================= -->
+                <section id="other-links" class="ws-section" style="display: none;">
+                    <div class="pg-container">
+                        <div class="pg-grid">
+
+                            <!-- Add Link -->
+                            <div class="ws-card">
+                                <div class="ws-card-header">
+                                    <span class="ws-card-title"><i class="bx bx-link"></i> Add a Link</span>
+                                </div>
+                                <form id="lnk-form" class="lnk-form" novalidate autocomplete="off">
+                                    <div class="fin-field">
+                                        <label for="lnk-name">Name</label>
+                                        <input type="text" id="lnk-name" class="fin-input"
+                                            placeholder="e.g. GitHub (optional)">
+                                    </div>
+                                    <div class="fin-field">
+                                        <label for="lnk-url">Link</label>
+                                        <input type="text" id="lnk-url" class="fin-input"
+                                            placeholder="e.g. github.com or ./sibling-page/index.html" required>
+                                    </div>
+                                    <p class="lnk-hint" id="lnk-hint" role="alert"></p>
+                                    <button type="submit" class="btn btn-primary fin-submit">
+                                        <i class="bx bx-plus"></i> Add Link
+                                    </button>
+                                </form>
+                            </div>
+
+                            <!-- Saved Links -->
+                            <div class="ws-card">
+                                <div class="ws-card-header">
+                                    <span class="ws-card-title"><i class="bx bx-collection"></i> Your Links</span>
+                                    <span class="pg-count" id="lnk-count">0</span>
+                                </div>
+                                <div class="lnk-list" id="lnk-list"></div>
+                                <p class="pg-empty" id="lnk-empty">No links saved yet. Add one on the left.</p>
+                            </div>
+
+                        </div>
+                    </div>
+                </section>
 
                 <!-- =============================================
                      MODAL: ADD / EDIT PROJECT
