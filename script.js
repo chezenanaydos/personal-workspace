@@ -37,7 +37,8 @@ document.addEventListener('DOMContentLoaded', () => {
         'zen_typing_pbs',
         'zen_typing_history',
         'zen_finance_entries',
-        'zen_links_data'
+        'zen_links_data',
+        'zen_clients_data'
     ];
 
     function safeGet(key, fallback = null) {
@@ -4156,6 +4157,344 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         renderLinks();
+    }
+
+    /* =========================================================
+       CLIENT MANAGER PAGE
+       ========================================================= */
+    const clmAddForm        = document.getElementById('clm-add-form');
+    const clmAddName        = document.getElementById('clm-add-name');
+    const clmAddCompany     = document.getElementById('clm-add-company');
+    const clmAddEmail       = document.getElementById('clm-add-email');
+    const clmAddPhone       = document.getElementById('clm-add-phone');
+    const clmAddStatus      = document.getElementById('clm-add-status');
+    const clmAddNotes       = document.getElementById('clm-add-notes');
+    const clmListEl         = document.getElementById('clm-list');
+    const clmEmptyEl        = document.getElementById('clm-empty');
+    const clmEmptyTitleEl   = document.getElementById('clm-empty-title');
+    const clmEmptyTextEl    = document.getElementById('clm-empty-text');
+    const clmEmptyBtn       = document.getElementById('clm-empty-reset-btn');
+    const clmCountEl        = document.getElementById('clm-count-indicator');
+    const clmSearchInput    = document.getElementById('clm-search-input');
+    const clmSearchClear    = document.getElementById('clm-search-clear');
+    const clmStatusSel      = document.getElementById('clm-status-filter');
+    const clmResetBtn       = document.getElementById('clm-reset-filters-btn');
+    const clmTotalEl        = document.getElementById('clm-total');
+    const clmActiveEl       = document.getElementById('clm-active');
+    const clmLeadsEl        = document.getElementById('clm-leads');
+    const clmPastEl         = document.getElementById('clm-past');
+    const clmModal          = document.getElementById('clm-modal');
+    const clmEditForm       = document.getElementById('clm-edit-form');
+    const clmEditId         = document.getElementById('clm-edit-id');
+    const clmEditName       = document.getElementById('clm-edit-name');
+    const clmEditCompany    = document.getElementById('clm-edit-company');
+    const clmEditEmail      = document.getElementById('clm-edit-email');
+    const clmEditPhone      = document.getElementById('clm-edit-phone');
+    const clmEditStatus     = document.getElementById('clm-edit-status');
+    const clmEditNotes      = document.getElementById('clm-edit-notes');
+    const clmModalCloseBtn  = document.getElementById('clm-modal-close-btn');
+    const clmModalCancelBtn = document.getElementById('clm-modal-cancel-btn');
+
+    if (clmAddForm) {
+        const CLM_STATUSES = ['Lead', 'Active', 'On Hold', 'Past Client'];
+        const CLM_STATUS_CLASS = {
+            'Lead': 'status-lead',
+            'Active': 'status-active',
+            'On Hold': 'status-on-hold',
+            'Past Client': 'status-past'
+        };
+
+        let clients = safeGetJSON('zen_clients_data', []);
+        if (!Array.isArray(clients)) clients = [];
+        clients = clients.filter(c => c && typeof c === 'object' && typeof c.name === 'string');
+        let clmSearch = '';
+        let clmStatusFilter = 'All';
+
+        const saveClients = () => safeSetJSON('zen_clients_data', clients);
+
+        const makeClientId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+        const normalizeStatus = (status) => CLM_STATUSES.includes(status) ? status : 'Lead';
+
+        const getInitials = (name) => {
+            const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+            if (!parts.length) return '?';
+            if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+            return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        };
+
+        const openClientModal = (id) => {
+            const client = clients.find(c => c.id === id);
+            if (!client || !clmModal) return;
+            clmEditId.value = client.id;
+            clmEditName.value = client.name || '';
+            clmEditCompany.value = client.company || '';
+            clmEditEmail.value = client.email || '';
+            clmEditPhone.value = client.phone || '';
+            clmEditStatus.value = normalizeStatus(client.status);
+            clmEditNotes.value = client.notes || '';
+            clmModal.style.display = 'flex';
+            window.setTimeout(() => clmEditName.focus(), 0);
+        };
+
+        const closeClientModal = () => {
+            if (clmModal) clmModal.style.display = 'none';
+            if (clmEditId) clmEditId.value = '';
+        };
+
+        const deleteClient = (client) => {
+            const label = client.name || 'this client';
+            if (!window.confirm(`Delete "${label}"? This cannot be undone.`)) return;
+            clients = clients.filter(c => c.id !== client.id);
+            saveClients();
+            renderClients();
+        };
+
+        const buildContactLine = (client) => {
+            const wrap = document.createElement('span');
+            wrap.className = 'clm-contact';
+            const addContact = (icon, field) => {
+                const value = String(client[field] || '').trim();
+                if (!value) return;
+                const item = document.createElement('span');
+                item.className = 'clm-contact-item';
+                const iconEl = document.createElement('i');
+                iconEl.className = 'bx ' + icon;
+                item.appendChild(iconEl);
+                item.appendChild(document.createTextNode(value));
+                wrap.appendChild(item);
+            };
+            addContact('bx-envelope', 'email');
+            addContact('bx-phone', 'phone');
+            return wrap.childElementCount ? wrap : null;
+        };
+
+        const renderClients = () => {
+            // Overview stats (always based on all clients, not the filtered view)
+            const countStatus = (status) => clients.filter(c => c.status === status).length;
+            if (clmTotalEl) clmTotalEl.textContent = String(clients.length);
+            if (clmActiveEl) clmActiveEl.textContent = String(countStatus('Active'));
+            if (clmLeadsEl) clmLeadsEl.textContent = String(countStatus('Lead'));
+            if (clmPastEl) clmPastEl.textContent = String(countStatus('Past Client'));
+
+            const hasFilters = clmSearch !== '' || clmStatusFilter !== 'All';
+            if (clmSearchClear) clmSearchClear.style.display = clmSearch ? 'flex' : 'none';
+            if (clmResetBtn) clmResetBtn.style.display = hasFilters ? 'inline-flex' : 'none';
+
+            const query = clmSearch.trim().toLowerCase();
+            const filtered = clients.filter(client => {
+                if (clmStatusFilter !== 'All' && client.status !== clmStatusFilter) return false;
+                if (!query) return true;
+                const haystack = [client.name, client.company, client.email, client.phone, client.notes]
+                    .filter(Boolean).join(' ').toLowerCase();
+                return haystack.includes(query);
+            });
+
+            if (clmCountEl) {
+                clmCountEl.textContent = filtered.length === clients.length
+                    ? `Showing ${clients.length} client${clients.length === 1 ? '' : 's'}`
+                    : `Showing ${filtered.length} of ${clients.length} clients`;
+            }
+
+            clmListEl.innerHTML = '';
+
+            filtered.forEach(client => {
+                const status = normalizeStatus(client.status);
+                const li = document.createElement('li');
+                li.className = 'clm-item';
+                li.tabIndex = 0;
+                li.setAttribute('role', 'button');
+                li.title = 'Click to view or edit';
+
+                const avatar = document.createElement('span');
+                avatar.className = 'clm-avatar';
+                avatar.textContent = getInitials(client.name);
+                avatar.setAttribute('aria-hidden', 'true');
+
+                const main = document.createElement('span');
+                main.className = 'clm-main';
+
+                const top = document.createElement('span');
+                top.className = 'clm-top';
+                const nameEl = document.createElement('span');
+                nameEl.className = 'clm-name';
+                nameEl.textContent = client.name;
+                const badge = document.createElement('span');
+                badge.className = 'clm-badge ' + (CLM_STATUS_CLASS[status] || 'status-lead');
+                badge.textContent = status;
+                top.appendChild(nameEl);
+                top.appendChild(badge);
+
+                const companyEl = document.createElement('span');
+                companyEl.className = 'clm-company' + (client.company ? '' : ' is-empty');
+                companyEl.textContent = (client.company || '').trim() || 'No company';
+
+                main.appendChild(top);
+                main.appendChild(companyEl);
+                const contactEl = buildContactLine(client);
+                if (contactEl) main.appendChild(contactEl);
+
+                const actions = document.createElement('span');
+                actions.className = 'clm-actions';
+                const editBtn = document.createElement('button');
+                editBtn.type = 'button';
+                editBtn.className = 'btn-icon ws-btn-sm';
+                editBtn.title = 'Edit client';
+                editBtn.setAttribute('aria-label', 'Edit ' + client.name);
+                editBtn.innerHTML = '<i class="bx bx-pencil"></i>';
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'btn-icon ws-btn-sm clm-delete-btn';
+                delBtn.title = 'Delete client';
+                delBtn.setAttribute('aria-label', 'Delete ' + client.name);
+                delBtn.innerHTML = '<i class="bx bx-trash"></i>';
+                actions.appendChild(editBtn);
+                actions.appendChild(delBtn);
+
+                editBtn.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    openClientModal(client.id);
+                });
+                delBtn.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    deleteClient(client);
+                });
+                li.addEventListener('click', () => openClientModal(client.id));
+                li.addEventListener('keydown', (event) => {
+                    if (event.target !== li) return;
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        openClientModal(client.id);
+                    }
+                });
+
+                li.appendChild(avatar);
+                li.appendChild(main);
+                li.appendChild(actions);
+                clmListEl.appendChild(li);
+            });
+
+            const isEmpty = filtered.length === 0;
+            clmListEl.style.display = isEmpty ? 'none' : 'flex';
+            if (clmEmptyEl) clmEmptyEl.style.display = isEmpty ? 'flex' : 'none';
+            if (isEmpty) {
+                if (clmEmptyTitleEl) {
+                    clmEmptyTitleEl.textContent = hasFilters ? 'No clients match' : 'No clients yet';
+                }
+                if (clmEmptyTextEl) {
+                    clmEmptyTextEl.textContent = hasFilters
+                        ? 'No clients match your current search or status filter. Try adjusting them.'
+                        : 'Add your first client on the left to start building your list.';
+                }
+                if (clmEmptyBtn) clmEmptyBtn.style.display = hasFilters ? 'inline-flex' : 'none';
+            }
+        };
+
+        clmAddForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const name = (clmAddName.value || '').trim();
+            if (!name) {
+                clmAddName.focus();
+                return;
+            }
+
+            const now = new Date().toISOString();
+            clients.unshift({
+                id: makeClientId(),
+                name: name,
+                company: (clmAddCompany.value || '').trim(),
+                email: (clmAddEmail.value || '').trim(),
+                phone: (clmAddPhone.value || '').trim(),
+                status: normalizeStatus(clmAddStatus.value),
+                notes: (clmAddNotes.value || '').trim(),
+                createdAt: now,
+                updatedAt: now
+            });
+
+            saveClients();
+            renderClients();
+            clmAddForm.reset();
+            clmAddStatus.value = 'Lead';
+            clmAddName.focus();
+        });
+
+        if (clmSearchInput) {
+            clmSearchInput.addEventListener('input', () => {
+                clmSearch = clmSearchInput.value || '';
+                renderClients();
+            });
+        }
+
+        if (clmSearchClear) {
+            clmSearchClear.addEventListener('click', () => {
+                clmSearch = '';
+                if (clmSearchInput) {
+                    clmSearchInput.value = '';
+                    clmSearchInput.focus();
+                }
+                renderClients();
+            });
+        }
+
+        if (clmStatusSel) {
+            clmStatusSel.addEventListener('change', () => {
+                clmStatusFilter = clmStatusSel.value || 'All';
+                renderClients();
+            });
+        }
+
+        const resetClientFilters = () => {
+            clmSearch = '';
+            clmStatusFilter = 'All';
+            if (clmSearchInput) clmSearchInput.value = '';
+            if (clmStatusSel) clmStatusSel.value = 'All';
+            renderClients();
+        };
+        if (clmResetBtn) clmResetBtn.addEventListener('click', resetClientFilters);
+        if (clmEmptyBtn) clmEmptyBtn.addEventListener('click', resetClientFilters);
+
+        if (clmEditForm) {
+            clmEditForm.addEventListener('submit', (event) => {
+                event.preventDefault();
+                const id = clmEditId ? clmEditId.value : '';
+                const client = clients.find(c => c.id === id);
+                if (!client) {
+                    closeClientModal();
+                    return;
+                }
+                const name = (clmEditName.value || '').trim();
+                if (!name) {
+                    clmEditName.focus();
+                    return;
+                }
+                client.name = name;
+                client.company = (clmEditCompany.value || '').trim();
+                client.email = (clmEditEmail.value || '').trim();
+                client.phone = (clmEditPhone.value || '').trim();
+                client.status = normalizeStatus(clmEditStatus.value);
+                client.notes = (clmEditNotes.value || '').trim();
+                client.updatedAt = new Date().toISOString();
+
+                saveClients();
+                renderClients();
+                closeClientModal();
+            });
+        }
+
+        if (clmModalCloseBtn) clmModalCloseBtn.addEventListener('click', closeClientModal);
+        if (clmModalCancelBtn) clmModalCancelBtn.addEventListener('click', closeClientModal);
+        if (clmModal) {
+            clmModal.addEventListener('click', (event) => {
+                if (event.target === clmModal) closeClientModal();
+            });
+        }
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && clmModal && clmModal.style.display !== 'none') {
+                closeClientModal();
+            }
+        });
+
+        renderClients();
     }
 
     // Flush any uncommitted edits when leaving or refreshing the page
