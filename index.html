@@ -59,12 +59,13 @@
                 <div class="timer-display-group">
                     <span class="timer-display" id="timer-display" role="textbox" tabindex="0"
                         aria-label="Timer duration. Click hours, minutes, or seconds to edit that part, then type digits."
-                        aria-readonly="false"><span class="timer-part"><span class="timer-digit" data-index="0">0</span><span
-                                class="timer-digit" data-index="1">0</span></span><span class="timer-colon">:</span><span
-                            class="timer-part"><span class="timer-digit" data-index="2">0</span><span
-                                class="timer-digit" data-index="3">0</span></span><span class="timer-colon">:</span><span
-                            class="timer-part"><span class="timer-digit" data-index="4">0</span><span
-                                class="timer-digit" data-index="5">0</span></span><span class="timer-caret" aria-hidden="true"></span></span>
+                        aria-readonly="false"><span class="timer-part"><span class="timer-digit"
+                                data-index="0">0</span><span class="timer-digit" data-index="1">0</span></span><span
+                            class="timer-colon">:</span><span class="timer-part"><span class="timer-digit"
+                                data-index="2">0</span><span class="timer-digit" data-index="3">0</span></span><span
+                            class="timer-colon">:</span><span class="timer-part"><span class="timer-digit"
+                                data-index="4">0</span><span class="timer-digit" data-index="5">0</span></span><span
+                            class="timer-caret" aria-hidden="true"></span></span>
                 </div>
                 <div class="timer-actions">
                     <button class="timer-btn" id="timer-start" title="Start Timer"><i class="bx bx-play"></i></button>
@@ -760,10 +761,12 @@
                         <div class="tt-topbar">
                             <div class="tt-config-bar" id="tt-config-bar">
                                 <div class="tt-config-group">
-                                    <button type="button" class="tt-cfg-btn" id="tt-toggle-punct" title="Include punctuation">
+                                    <button type="button" class="tt-cfg-btn" id="tt-toggle-punct"
+                                        title="Include punctuation">
                                         <span>@</span> punctuation
                                     </button>
-                                    <button type="button" class="tt-cfg-btn" id="tt-toggle-nums" title="Include numbers">
+                                    <button type="button" class="tt-cfg-btn" id="tt-toggle-nums"
+                                        title="Include numbers">
                                         <span>#</span> numbers
                                     </button>
                                 </div>
@@ -802,7 +805,9 @@
                             </div>
 
                             <div class="tt-words-box" id="tt-words-box" tabindex="0">
-                                <input type="text" id="tt-input" class="tt-hidden-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Typing test input">
+                                <input type="text" id="tt-input" class="tt-hidden-input" autocomplete="off"
+                                    autocorrect="off" autocapitalize="off" spellcheck="false"
+                                    aria-label="Typing test input">
                                 <div class="tt-words-viewport" id="tt-words-viewport">
                                     <div class="tt-caret" id="tt-caret"></div>
                                     <div class="tt-words" id="tt-words">
@@ -816,7 +821,8 @@
                             </div>
 
                             <div class="tt-stage-actions">
-                                <button type="button" class="tt-restart-btn" id="tt-restart-btn" title="Restart Test (Tab)">
+                                <button type="button" class="tt-restart-btn" id="tt-restart-btn"
+                                    title="Restart Test (Tab)">
                                     <i class="bx bx-revision"></i>
                                 </button>
                                 <span class="tt-hotkey-hint"><kbd>Tab</kbd> to restart</span>
@@ -841,7 +847,8 @@
                                 </div>
 
                                 <div class="tt-chart-wrap">
-                                    <svg class="tt-chart-svg" id="tt-chart-svg" viewBox="0 0 600 170" preserveAspectRatio="none" aria-label="WPM over time chart"></svg>
+                                    <svg class="tt-chart-svg" id="tt-chart-svg" viewBox="0 0 600 170"
+                                        preserveAspectRatio="none" aria-label="WPM over time chart"></svg>
                                     <div class="tt-chart-legend">
                                         <span><i class="tt-dot-wpm"></i> WPM</span>
                                         <span><i class="tt-dot-raw"></i> Raw</span>
@@ -860,7 +867,8 @@
                                 </div>
                                 <div class="tt-detail-stat">
                                     <span class="tt-detail-label">characters</span>
-                                    <span class="tt-detail-val" id="tt-res-chars" title="correct / incorrect / extra / missed">0/0/0/0</span>
+                                    <span class="tt-detail-val" id="tt-res-chars"
+                                        title="correct / incorrect / extra / missed">0/0/0/0</span>
                                 </div>
                                 <div class="tt-detail-stat">
                                     <span class="tt-detail-label">consistency</span>
@@ -873,10 +881,12 @@
                             </div>
 
                             <div class="tt-results-actions">
-                                <button type="button" class="btn btn-primary tt-res-btn" id="tt-next-btn" title="Next Test (Tab)">
+                                <button type="button" class="btn btn-primary tt-res-btn" id="tt-next-btn"
+                                    title="Next Test (Tab)">
                                     <i class="bx bx-chevrons-right"></i> Next Test
                                 </button>
-                                <button type="button" class="btn btn-secondary tt-res-btn" id="tt-repeat-btn" title="Repeat the same words">
+                                <button type="button" class="btn btn-secondary tt-res-btn" id="tt-repeat-btn"
+                                    title="Repeat the same words">
                                     <i class="bx bx-repeat"></i> Repeat Same
                                 </button>
                             </div>
@@ -886,7 +896,8 @@
                         <div class="tt-history-bar" id="tt-history-bar">
                             <div class="tt-history-header">
                                 <span><i class="bx bx-history"></i> Recent Tests</span>
-                                <button type="button" class="tt-clear-hist-btn" id="tt-clear-hist-btn" title="Clear typing history">Clear</button>
+                                <button type="button" class="tt-clear-hist-btn" id="tt-clear-hist-btn"
+                                    title="Clear typing history">Clear</button>
                             </div>
                             <div class="tt-history-chips" id="tt-history-chips">
                                 <!-- Recent test summary chips -->
@@ -1166,10 +1177,11 @@
                                         <div class="clm-toolbar">
                                             <div class="pm-search-box clm-search-box">
                                                 <i class="bx bx-search"></i>
-                                                <input type="text" id="clm-search-input"
-                                                    placeholder="Search clients..." aria-label="Search clients">
+                                                <input type="text" id="clm-search-input" placeholder="Search clients..."
+                                                    aria-label="Search clients">
                                                 <button type="button" class="pm-search-clear" id="clm-search-clear"
-                                                    style="display: none;" title="Clear search" aria-label="Clear search">
+                                                    style="display: none;" title="Clear search"
+                                                    aria-label="Clear search">
                                                     <i class="bx bx-x"></i>
                                                 </button>
                                             </div>
@@ -1194,7 +1206,8 @@
                                     <div class="clm-empty" id="clm-empty">
                                         <i class="bx bx-user-circle"></i>
                                         <h3 id="clm-empty-title">No clients yet</h3>
-                                        <p id="clm-empty-text">Add your first client on the left to start building your list.</p>
+                                        <p id="clm-empty-text">Add your first client on the left to start building your
+                                            list.</p>
                                         <button type="button" class="clm-empty-btn" id="clm-empty-reset-btn"
                                             style="display: none;">
                                             <i class="bx bx-reset"></i> Clear filters
@@ -1254,8 +1267,10 @@
                                     placeholder="Anything worth remembering about this client..."></textarea>
                             </div>
                             <div class="pm-modal-footer">
-                                <button type="button" class="btn btn-secondary" id="clm-modal-cancel-btn">Cancel</button>
-                                <button type="submit" class="btn btn-primary" id="clm-modal-save-btn">Save Changes</button>
+                                <button type="button" class="btn btn-secondary"
+                                    id="clm-modal-cancel-btn">Cancel</button>
+                                <button type="submit" class="btn btn-primary" id="clm-modal-save-btn">Save
+                                    Changes</button>
                             </div>
                         </form>
                     </div>

@@ -26,52 +26,83 @@
    -------------------------------------------------------------------------- */
 :root {
     /* --- 🎨 COLOR SYSTEM (Default Light Theme) --- */
-    --color-bg-base: #f8fafc;              /* Main page background */
-    --color-bg-surface: #ffffff;           /* Cards, sidebar, menus */
-    --color-bg-surface-hover: #f1f5f9;     /* Item hover background */
-    --color-bg-subtle: #f8fafc;            /* Sub-containers & secondary areas */
-    --color-bg-active: #e0e7ff;            /* Active navigation item pill */
+    --color-bg-base: #f8fafc;
+    /* Main page background */
+    --color-bg-surface: #ffffff;
+    /* Cards, sidebar, menus */
+    --color-bg-surface-hover: #f1f5f9;
+    /* Item hover background */
+    --color-bg-subtle: #f8fafc;
+    /* Sub-containers & secondary areas */
+    --color-bg-active: #e0e7ff;
+    /* Active navigation item pill */
 
     /* --- 🖋️ TEXT COLORS --- */
-    --color-text-main: #0f172a;            /* Headings and primary text */
-    --color-text-muted: #64748b;           /* Descriptions, meta text, nav items */
-    --color-text-dim: #94a3b8;             /* Icons and placeholder hints */
-    --color-text-inverse: #ffffff;         /* Text on dark/primary backgrounds */
+    --color-text-main: #0f172a;
+    /* Headings and primary text */
+    --color-text-muted: #64748b;
+    /* Descriptions, meta text, nav items */
+    --color-text-dim: #94a3b8;
+    /* Icons and placeholder hints */
+    --color-text-inverse: #ffffff;
+    /* Text on dark/primary backgrounds */
 
     /* --- 🌟 ACCENT & BRAND COLORS --- */
-    --color-primary: #4f46e5;              /* Indigo Accent */
-    --color-primary-hover: #4338ca;        /* Darker primary on hover */
-    --color-primary-light: #eef2ff;        /* Light tint for badges & active states */
+    --color-primary: #4f46e5;
+    /* Indigo Accent */
+    --color-primary-hover: #4338ca;
+    /* Darker primary on hover */
+    --color-primary-light: #eef2ff;
+    /* Light tint for badges & active states */
     --color-primary-glow: rgba(79, 70, 229, 0.25);
 
-    --color-accent-teal: #0d9488;          /* Teal secondary accent */
-    --color-accent-cyan: #0284c7;          /* Cyan secondary accent */
-    --color-accent-amber: #d97706;         /* Amber / Warning */
-    --color-accent-rose: #e11d48;          /* Rose / Danger / Alert */
-    --color-accent-emerald: #059669;       /* Emerald / Success */
+    --color-accent-teal: #0d9488;
+    /* Teal secondary accent */
+    --color-accent-cyan: #0284c7;
+    /* Cyan secondary accent */
+    --color-accent-amber: #d97706;
+    /* Amber / Warning */
+    --color-accent-rose: #e11d48;
+    /* Rose / Danger / Alert */
+    --color-accent-emerald: #059669;
+    /* Emerald / Success */
 
     /* --- 🔲 BORDERS & DIVIDERS --- */
-    --color-border: #e2e8f0;               /* Standard border */
-    --color-border-hover: #cbd5e1;         /* Border on hover */
-    --color-separator: #e2e8f0;            /* Nav & section separators */
+    --color-border: #e2e8f0;
+    /* Standard border */
+    --color-border-hover: #cbd5e1;
+    /* Border on hover */
+    --color-separator: #e2e8f0;
+    /* Nav & section separators */
 
     /* --- 📐 LAYOUT DIMENSIONS --- */
-    --sidebar-width: 250px;                /* Expanded sidebar width */
-    --sidebar-collapsed-width: 74px;       /* Collapsed sidebar width (icon only) */
-    --header-height: 64px;                 /* Top bar height */
-    --content-max-width: 1400px;           /* Content center constraint */
+    --sidebar-width: 250px;
+    /* Expanded sidebar width */
+    --sidebar-collapsed-width: 74px;
+    /* Collapsed sidebar width (icon only) */
+    --header-height: 64px;
+    /* Top bar height */
+    --content-max-width: 1400px;
+    /* Content center constraint */
 
     /* --- 🔤 TYPOGRAPHY --- */
     --font-main: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
 
-    --font-size-xs: 0.75rem;               /* 12px */
-    --font-size-sm: 0.875rem;              /* 14px */
-    --font-size-base: 1rem;                /* 16px */
-    --font-size-lg: 1.125rem;              /* 18px */
-    --font-size-xl: 1.25rem;               /* 20px */
-    --font-size-2xl: 1.5rem;               /* 24px */
-    --font-size-3xl: 1.875rem;             /* 30px */
+    --font-size-xs: 0.75rem;
+    /* 12px */
+    --font-size-sm: 0.875rem;
+    /* 14px */
+    --font-size-base: 1rem;
+    /* 16px */
+    --font-size-lg: 1.125rem;
+    /* 18px */
+    --font-size-xl: 1.25rem;
+    /* 20px */
+    --font-size-2xl: 1.5rem;
+    /* 24px */
+    --font-size-3xl: 1.875rem;
+    /* 30px */
 
     /* --- 🔘 BORDER RADII --- */
     --radius-sm: 6px;
@@ -96,23 +127,33 @@
 /* --- 🌙 DARK THEME PALETTE (Toggle with data-theme="dark" on <html> or <body>) --- */
 [data-theme="dark"],
 body.dark-mode {
-    --color-bg-base: #1b1b1b;              /* Neutral charcoal page background */
-    --color-bg-surface: #242424;           /* Cards, sidebar, menus */
-    --color-bg-surface-hover: #303030;     /* Hover surface */
-    --color-bg-subtle: #202020;            /* Nested areas */
-    --color-bg-active: #383838;            /* Neutral active navigation item */
+    --color-bg-base: #1b1b1b;
+    /* Neutral charcoal page background */
+    --color-bg-surface: #242424;
+    /* Cards, sidebar, menus */
+    --color-bg-surface-hover: #303030;
+    /* Hover surface */
+    --color-bg-subtle: #202020;
+    /* Nested areas */
+    --color-bg-active: #383838;
+    /* Neutral active navigation item */
 
-    --color-text-main: #e5e5e5;            /* Soft white text */
-    --color-text-muted: #a3a3a3;           /* Secondary text */
-    --color-text-dim: #737373;             /* Dim icons and hints */
+    --color-text-main: #e5e5e5;
+    /* Soft white text */
+    --color-text-muted: #a3a3a3;
+    /* Secondary text */
+    --color-text-dim: #737373;
+    /* Dim icons and hints */
     --color-text-inverse: #171717;
 
-    --color-primary: #c4c4c4;              /* Neutral gray accent */
+    --color-primary: #c4c4c4;
+    /* Neutral gray accent */
     --color-primary-hover: #e5e5e5;
     --color-primary-light: rgba(255, 255, 255, 0.08);
     --color-primary-glow: rgba(255, 255, 255, 0.16);
 
-    --color-border: #383838;               /* Neutral charcoal borders */
+    --color-border: #383838;
+    /* Neutral charcoal borders */
     --color-border-hover: #525252;
     --color-separator: #383838;
 
@@ -156,13 +197,16 @@ body {
     width: 6px;
     height: 6px;
 }
+
 ::-webkit-scrollbar-track {
     background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
     background: var(--color-border);
     border-radius: var(--radius-full);
 }
+
 ::-webkit-scrollbar-thumb:hover {
     background: var(--color-text-dim);
 }
@@ -400,7 +444,7 @@ body:not(.sidebar-collapsed) .sidebar-brand-wrapper {
    -------------------------------------------------------------------------- */
 /* Targets either .nav-footer or the bottom <div> in <nav> */
 .nav-footer,
-nav > div:last-child {
+nav>div:last-child {
     margin-top: auto;
     padding-top: 0.65rem;
     display: flex;
@@ -411,8 +455,8 @@ nav > div:last-child {
 }
 
 .footer-btn,
-nav > div:last-child button,
-nav > div:last-child a {
+nav>div:last-child button,
+nav>div:last-child a {
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -438,7 +482,7 @@ nav > div:last-child a {
 }
 
 .footer-btn i,
-nav > div:last-child button i {
+nav>div:last-child button i {
     font-size: 1.25rem;
     min-width: 22px;
     color: var(--color-text-dim);
@@ -446,13 +490,13 @@ nav > div:last-child button i {
 }
 
 .footer-btn:hover,
-nav > div:last-child button:hover {
+nav>div:last-child button:hover {
     background-color: var(--color-bg-surface-hover);
     color: var(--color-text-main);
 }
 
 .footer-btn:hover i,
-nav > div:last-child button:hover i {
+nav>div:last-child button:hover i {
     color: var(--color-primary);
 }
 
@@ -848,7 +892,7 @@ body.sidebar-collapsed .workspace-header::after {
     .nav-menu-btn,
     .separator,
     .nav-footer span,
-    nav > div:last-child span,
+    nav>div:last-child span,
     .navigation-buttons li a span,
     .nagivation-buttons li a span {
         display: none;
@@ -866,7 +910,7 @@ body.sidebar-collapsed .workspace-header::after {
     }
 
     .nav-footer,
-    nav > div:last-child {
+    nav>div:last-child {
         margin-top: 0;
         padding-top: 0;
         border-top: none;
@@ -899,6 +943,7 @@ body.sidebar-collapsed .workspace-header::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     *,
     *::before,
     *::after {
@@ -987,7 +1032,9 @@ body.sidebar-collapsed .workspace-header::after {
 }
 
 @keyframes timer-caret-blink {
-    to { visibility: hidden; }
+    to {
+        visibility: hidden;
+    }
 }
 
 .timer-display.timer-running {
@@ -1000,8 +1047,13 @@ body.sidebar-collapsed .workspace-header::after {
 }
 
 @keyframes timer-pulse {
-    from { opacity: 1; }
-    to { opacity: 0.35; }
+    from {
+        opacity: 1;
+    }
+
+    to {
+        opacity: 0.35;
+    }
 }
 
 .timer-actions {
@@ -1295,12 +1347,31 @@ body.sidebar-collapsed .workspace-header::after {
     user-select: none;
 }
 
-.ws-schedule-table th.col-drag { width: 26px; text-align: center; }
-.ws-schedule-table th.col-name { width: 42%; }
-.ws-schedule-table th.col-time { width: 26%; }
-.ws-schedule-table th.col-status { width: 18%; }
-.ws-schedule-table th.col-check { width: 8%; text-align: center; }
-.ws-schedule-table th.col-del { width: 28px; }
+.ws-schedule-table th.col-drag {
+    width: 26px;
+    text-align: center;
+}
+
+.ws-schedule-table th.col-name {
+    width: 42%;
+}
+
+.ws-schedule-table th.col-time {
+    width: 26%;
+}
+
+.ws-schedule-table th.col-status {
+    width: 18%;
+}
+
+.ws-schedule-table th.col-check {
+    width: 8%;
+    text-align: center;
+}
+
+.ws-schedule-table th.col-del {
+    width: 28px;
+}
 
 /* Drag and Drop styles */
 body.is-dragging-active,
@@ -1511,8 +1582,15 @@ body.is-dragging-active * {
 }
 
 @keyframes ws-task-in {
-    from { opacity: 0; transform: translateY(-6px); }
-    to   { opacity: 1; transform: translateY(0); }
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .ws-quick-item:hover {
@@ -1800,7 +1878,7 @@ body.is-dragging-active * {
     gap: 0.55rem;
 }
 
-.cal-no-key-content > i {
+.cal-no-key-content>i {
     font-size: 2.5rem;
     color: var(--color-primary);
     background: var(--color-primary-light);
@@ -2612,7 +2690,8 @@ body.is-dragging-active * {
 }
 
 .pm-projects-view.view-tiles .pm-card-banner .pm-status-badge {
-    display: none; /* Hide badge on tiny thumbnail */
+    display: none;
+    /* Hide badge on tiny thumbnail */
 }
 
 .pm-projects-view.view-tiles .pm-card-body {
@@ -3739,6 +3818,7 @@ body.is-dragging-active * {
     .pm-container {
         grid-template-columns: 1fr;
     }
+
     .pm-sidebar {
         position: static;
     }
@@ -3749,9 +3829,11 @@ body.is-dragging-active * {
         flex-direction: column;
         align-items: stretch;
     }
+
     .pm-toolbar-right {
         justify-content: space-between;
     }
+
     .pm-projects-view.view-list .pm-card-desc,
     .pm-projects-view.view-list .pm-card-tags {
         display: none;
@@ -3764,23 +3846,29 @@ body.is-dragging-active * {
         grid-template-columns: 1fr;
         height: auto;
     }
+
     .ws-section {
         height: auto;
     }
+
     .ws-tasks-card {
         height: 400px;
     }
+
     .ws-calendar-card {
         height: 650px;
     }
+
     .ws-cal-input-group {
         flex-direction: column;
         align-items: stretch;
     }
+
     .cal-config-grid,
     .cal-api-layout {
         grid-template-columns: 1fr;
     }
+
     .cal-config-footer {
         flex-direction: column;
         align-items: stretch;
@@ -3938,7 +4026,8 @@ body.is-dragging-active * {
 
 .tt-words-viewport {
     position: relative;
-    height: 144px; /* 3 lines x 48px line height */
+    height: 144px;
+    /* 3 lines x 48px line height */
     overflow: hidden;
     transition: filter var(--transition-normal), opacity var(--transition-normal);
 }
@@ -4035,8 +4124,16 @@ body.dark-mode .tt-letter.is-extra {
 }
 
 @keyframes ttCaretBlink {
-    0%, 49% { opacity: 1; }
-    50%, 100% { opacity: 0.15; }
+
+    0%,
+    49% {
+        opacity: 1;
+    }
+
+    50%,
+    100% {
+        opacity: 0.15;
+    }
 }
 
 .tt-stage-actions {
@@ -4297,22 +4394,28 @@ body.dark-mode .tt-letter.is-extra {
     .tt-shell {
         padding: 1rem;
     }
+
     .tt-words {
         font-size: 1.25rem;
         line-height: 40px;
     }
+
     .tt-words-viewport {
         height: 120px;
     }
+
     .tt-word {
         height: 40px;
     }
+
     .tt-caret {
         height: 24px;
     }
+
     .tt-results-main {
         grid-template-columns: 1fr;
     }
+
     .tt-results-breakdown {
         grid-template-columns: repeat(2, 1fr);
     }
