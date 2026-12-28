@@ -706,6 +706,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const dpInputTime     = document.getElementById('dp-input-time');
     const dpInputTask     = document.getElementById('dp-input-task');
     const dpInputPeriod   = document.getElementById('dp-input-period');
+    const dpDragAddForm   = document.getElementById('dp-draggable-add-form');
+    const dpDragInput     = document.getElementById('dp-draggable-input');
+    const dpDraggablesEl  = document.getElementById('dp-draggables-list');
+    const dpSectionEl     = document.getElementById('day-planner');
     const dpBig3List      = document.getElementById('dp-big3-list');
     const dpHabitsList    = document.getElementById('dp-habits-list');
     const dpAddHabitBtn   = document.getElementById('dp-add-habit-btn');
@@ -737,6 +741,14 @@ document.addEventListener('DOMContentLoaded', () => {
             { id: 'b7', time: '06:00 - 08:00', task: 'Dinner, personal hobbies & relax', period: 'evening', done: false },
             { id: 'b8', time: '09:00 - 10:30', task: 'Wind down, read & prepare for tomorrow', period: 'evening', done: false }
         ],
+        draggables: [
+            { id: 'd1', text: 'Deep Focus Work' },
+            { id: 'd2', text: 'Break & Hydrate' },
+            { id: 'd3', text: 'Workout / Walk' },
+            { id: 'd4', text: 'Emails & Messages' },
+            { id: 'd5', text: 'Learning & Reading' },
+            { id: 'd6', text: 'Meal / Recharge' }
+        ],
         scratchpad: ''
     };
 
@@ -751,8 +763,13 @@ document.addEventListener('DOMContentLoaded', () => {
         dayPlanner = JSON.parse(JSON.stringify(DEFAULT_DAY_TEMPLATE));
         localStorage.setItem('zen_day_planner_data', JSON.stringify(dayPlanner));
     }
+    if (!Array.isArray(dayPlanner.draggables)) {
+        dayPlanner.draggables = JSON.parse(JSON.stringify(DEFAULT_DAY_TEMPLATE.draggables));
+        safeSetJSON('zen_day_planner_data', dayPlanner);
+    }
 
     let dpActivePeriod = (dayPlanner && dayPlanner.filterPeriod) ? dayPlanner.filterPeriod : 'all';
+    let dpDraggedActivity = '';
 
     function saveDayPlanner() {
         safeSetJSON('zen_day_planner_data', dayPlanner);
@@ -786,8 +803,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function addDroppedNewBlock(activityText) {
+        const clean = String(activityText || '').trim();
+        if (!clean) return;
+        const period = dpActivePeriod === 'all' ? 'morning' : dpActivePeriod;
+        const newId = 'b_' + Date.now();
+        dayPlanner.blocks.push({
+            id: newId,
+            time: 'Set time',
+            task: clean,
+            period,
+            done: false
+        });
+        saveDayPlanner();
+        renderTimeBlocks(newId);
+    }
+
     // Render Timeline Blocks
-    function renderTimeBlocks() {
+    function renderTimeBlocks(focusNewTimeId = null, flashBlockId = null) {
         if (!dpTimelineList) return;
 
         const filtered = (dpActivePeriod === 'all')
@@ -806,39 +839,45 @@ document.addEventListener('DOMContentLoaded', () => {
             dpProgressFill.style.width = `${pct}%`;
         }
 
-        if (filtered.length === 0) {
-            dpTimelineList.innerHTML = `
-                <div style="text-align:center; padding: 2.5rem 1rem; color: var(--color-text-dim);">
+        const blocksHtml = filtered.length === 0
+            ? `
+                <div style="text-align:center; padding: 2.25rem 1rem; color: var(--color-text-dim);">
                     <i class="bx bx-time" style="font-size: 2.5rem; margin-bottom: 0.5rem; display:block;"></i>
                     <p style="font-size: 0.9rem;">No blocks scheduled for this period.</p>
-                    <p style="font-size: 0.78rem;">Use the quick add bar below to schedule an activity!</p>
+                    <p style="font-size: 0.78rem;">Drag an activity from the right or use the quick add bar below.</p>
                 </div>
-            `;
-            return;
-        }
+            `
+            : filtered.map(b => {
+                const periodEmoji = (b.period === 'morning') ? '🌅' : (b.period === 'afternoon') ? '☀️' : '🌙';
+                const flashCls = flashBlockId === b.id ? ' dp-just-dropped' : '';
+                return `
+                    <div class="dp-block-item ${b.done ? 'is-done' : ''}${flashCls}" data-id="${b.id}">
+                        <input type="checkbox" class="dp-block-checkbox" ${b.done ? 'checked' : ''} title="Mark done">
+                        <input type="text" class="dp-block-time" value="${esc(b.time)}" title="Click to edit time" aria-label="Block time">
+                        <input type="text" class="dp-block-task" value="${esc(b.task)}" title="Click to edit task (or drop an activity here)" aria-label="Block task">
+                        <span class="dp-block-period-badge">${periodEmoji} ${esc(b.period)}</span>
+                        <button type="button" class="dp-block-del-btn" title="Delete block">
+                            <i class="bx bx-trash"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
 
-        dpTimelineList.innerHTML = filtered.map(b => {
-            const periodEmoji = (b.period === 'morning') ? '🌅' : (b.period === 'afternoon') ? '☀️' : '🌙';
-            return `
-                <div class="dp-block-item ${b.done ? 'is-done' : ''}" data-id="${b.id}">
-                    <input type="checkbox" class="dp-block-checkbox" ${b.done ? 'checked' : ''} title="Mark done">
-                    <span class="dp-block-time" title="Scheduled time">${esc(b.time)}</span>
-                    <input type="text" class="dp-block-task" value="${esc(b.task)}" title="Click to edit task">
-                    <span class="dp-block-period-badge">${periodEmoji} ${esc(b.period)}</span>
-                    <button type="button" class="dp-block-del-btn" title="Delete block">
-                        <i class="bx bx-trash"></i>
-                    </button>
-                </div>
-            `;
-        }).join('');
+        dpTimelineList.innerHTML = blocksHtml + `
+            <div class="dp-new-block-dropzone" id="dp-new-block-dropzone">
+                <i class="bx bx-plus-circle"></i>
+                <span>Drop here to add as a new time block</span>
+            </div>
+        `;
 
-        // Wire up block listeners
+        // Wire up block listeners + drop onto existing time block
         dpTimelineList.querySelectorAll('.dp-block-item').forEach(itemEl => {
             const id = itemEl.getAttribute('data-id');
             const block = dayPlanner.blocks.find(b => b.id === id);
             if (!block) return;
 
             const chk = itemEl.querySelector('.dp-block-checkbox');
+            const timeIn = itemEl.querySelector('.dp-block-time');
             const taskIn = itemEl.querySelector('.dp-block-task');
             const delBtn = itemEl.querySelector('.dp-block-del-btn');
 
@@ -849,6 +888,19 @@ document.addEventListener('DOMContentLoaded', () => {
                     saveDayPlanner();
                     renderTimeBlocks();
                 });
+            }
+
+            if (timeIn) {
+                timeIn.addEventListener('input', () => {
+                    block.time = timeIn.value;
+                    saveDayPlanner();
+                });
+                if (focusNewTimeId === id) {
+                    window.setTimeout(() => {
+                        timeIn.focus();
+                        timeIn.select();
+                    }, 20);
+                }
             }
 
             if (taskIn) {
@@ -865,6 +917,124 @@ document.addEventListener('DOMContentLoaded', () => {
                     renderTimeBlocks();
                 });
             }
+
+            itemEl.addEventListener('dragover', (e) => {
+                if (!dpDraggedActivity && !(e.dataTransfer && e.dataTransfer.types.includes('text/plain'))) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+                itemEl.classList.add('dp-drop-target');
+            });
+
+            itemEl.addEventListener('dragleave', (e) => {
+                if (!itemEl.contains(e.relatedTarget)) {
+                    itemEl.classList.remove('dp-drop-target');
+                }
+            });
+
+            itemEl.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                itemEl.classList.remove('dp-drop-target');
+                const dropped = dpDraggedActivity || (e.dataTransfer ? e.dataTransfer.getData('text/plain') : '');
+                const clean = String(dropped || '').trim();
+                if (!clean) return;
+                block.task = clean;
+                block.done = false;
+                saveDayPlanner();
+                renderTimeBlocks(null, id);
+            });
+        });
+
+        const newDropZone = document.getElementById('dp-new-block-dropzone');
+        if (newDropZone) {
+            newDropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+                newDropZone.classList.add('dp-drop-target');
+            });
+            newDropZone.addEventListener('dragleave', (e) => {
+                if (!newDropZone.contains(e.relatedTarget)) {
+                    newDropZone.classList.remove('dp-drop-target');
+                }
+            });
+            newDropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                newDropZone.classList.remove('dp-drop-target');
+                const dropped = dpDraggedActivity || (e.dataTransfer ? e.dataTransfer.getData('text/plain') : '');
+                addDroppedNewBlock(dropped);
+            });
+        }
+    }
+
+    // Render Draggable Activities Bank (Right Column)
+    function renderDraggables() {
+        if (!dpDraggablesEl) return;
+        if (!Array.isArray(dayPlanner.draggables)) dayPlanner.draggables = [];
+
+        if (dayPlanner.draggables.length === 0) {
+            dpDraggablesEl.innerHTML = `<span style="font-size: var(--font-size-xs); color: var(--color-text-dim);">No activities yet. Add one above to drag onto a time slot.</span>`;
+            return;
+        }
+
+        dpDraggablesEl.innerHTML = dayPlanner.draggables.map(item => `
+            <div class="dp-draggable-chip" draggable="true" data-id="${item.id}" title="Drag onto any time block">
+                <i class="bx bx-grid-vertical dp-draggable-grip"></i>
+                <span class="dp-draggable-label">${esc(item.text)}</span>
+                <button type="button" class="dp-draggable-del" title="Remove activity" aria-label="Remove ${esc(item.text)}">
+                    <i class="bx bx-x"></i>
+                </button>
+            </div>
+        `).join('');
+
+        dpDraggablesEl.querySelectorAll('.dp-draggable-chip').forEach(chip => {
+            const id = chip.getAttribute('data-id');
+            const item = dayPlanner.draggables.find(d => d.id === id);
+            if (!item) return;
+
+            chip.addEventListener('dragstart', (e) => {
+                dpDraggedActivity = item.text;
+                chip.classList.add('is-dragging');
+                if (dpSectionEl) dpSectionEl.classList.add('dp-is-dragging-activity');
+                if (e.dataTransfer) {
+                    e.dataTransfer.effectAllowed = 'copy';
+                    e.dataTransfer.setData('text/plain', item.text);
+                }
+            });
+
+            chip.addEventListener('dragend', () => {
+                dpDraggedActivity = '';
+                chip.classList.remove('is-dragging');
+                if (dpSectionEl) dpSectionEl.classList.remove('dp-is-dragging-activity');
+                dpTimelineList && dpTimelineList.querySelectorAll('.dp-drop-target').forEach(el => el.classList.remove('dp-drop-target'));
+            });
+
+            const delBtn = chip.querySelector('.dp-draggable-del');
+            if (delBtn) {
+                delBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    dayPlanner.draggables = dayPlanner.draggables.filter(d => d.id !== id);
+                    saveDayPlanner();
+                    renderDraggables();
+                });
+            }
+        });
+    }
+
+    if (dpDragAddForm && dpDragInput) {
+        dpDragAddForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = dpDragInput.value.trim();
+            if (!text) return;
+            if (!Array.isArray(dayPlanner.draggables)) dayPlanner.draggables = [];
+            dayPlanner.draggables.push({
+                id: 'd_' + Date.now(),
+                text
+            });
+            saveDayPlanner();
+            renderDraggables();
+            dpDragInput.value = '';
+            dpDragInput.focus();
         });
     }
 
@@ -1056,6 +1226,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Initialize Day Planner
     updateDayPlannerHeader();
     renderTimeBlocks();
+    renderDraggables();
     renderBig3();
     renderHabits();
 

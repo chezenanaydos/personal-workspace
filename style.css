@@ -3454,10 +3454,61 @@ body.is-dragging-active * {
     font-weight: 700;
     color: var(--color-primary);
     background: var(--color-primary-light);
-    padding: 2px 8px;
+    padding: 3px 8px;
     border-radius: var(--radius-sm);
-    white-space: nowrap;
+    border: 1px solid transparent;
+    outline: none;
+    width: 120px;
     flex-shrink: 0;
+    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.dp-block-time:focus {
+    border-color: var(--color-primary);
+    background: var(--color-bg-surface);
+}
+
+/* Drop target highlights when dragging an activity onto the timeline */
+.dp-block-item.dp-drop-target {
+    border-color: var(--color-primary);
+    border-style: dashed;
+    background: var(--color-primary-light);
+    box-shadow: 0 0 0 2px var(--color-primary-glow);
+}
+
+.dp-block-item.dp-just-dropped {
+    animation: dpDropFlash 500ms ease;
+}
+
+@keyframes dpDropFlash {
+    0% { background: var(--color-primary-light); border-color: var(--color-primary); }
+    100% { background: var(--color-bg-subtle); border-color: var(--color-border); }
+}
+
+.dp-new-block-dropzone {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.75rem;
+    margin-top: 0.25rem;
+    border: 1.5px dashed var(--color-border-hover);
+    border-radius: var(--radius-md);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--color-text-muted);
+    background: var(--color-bg-subtle);
+    transition: all var(--transition-fast);
+}
+
+.dp-is-dragging-activity .dp-new-block-dropzone {
+    display: flex;
+}
+
+.dp-new-block-dropzone.dp-drop-target {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    background: var(--color-primary-light);
 }
 
 .dp-block-task {
@@ -3586,6 +3637,112 @@ body.is-dragging-active * {
 }
 
 /* Right Column Cards */
+.dp-drag-tip {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--color-text-dim);
+}
+
+.dp-draggable-add-form {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.7rem;
+}
+
+.dp-draggable-input {
+    flex: 1;
+    min-width: 0;
+    background: var(--color-bg-subtle);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 0.42rem 0.7rem;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-main);
+    outline: none;
+    font-family: inherit;
+}
+
+.dp-draggable-add-btn {
+    padding: 0.42rem 0.75rem;
+    font-size: var(--font-size-xs);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    white-space: nowrap;
+}
+
+.dp-draggables-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    max-height: 190px;
+    overflow-y: auto;
+}
+
+.dp-draggable-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.36rem 0.55rem;
+    border-radius: var(--radius-md);
+    background: var(--color-bg-subtle);
+    border: 1px solid var(--color-border);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--color-text-main);
+    cursor: grab;
+    user-select: none;
+    max-width: 100%;
+    transition: border-color var(--transition-fast), background-color var(--transition-fast), transform var(--transition-fast), opacity var(--transition-fast);
+}
+
+.dp-draggable-chip:hover {
+    border-color: var(--color-primary);
+    background: var(--color-bg-surface);
+    transform: translateY(-1px);
+}
+
+.dp-draggable-chip:active {
+    cursor: grabbing;
+}
+
+.dp-draggable-chip.is-dragging {
+    opacity: 0.45;
+}
+
+.dp-draggable-grip {
+    color: var(--color-text-dim);
+    font-size: 0.9rem;
+    flex-shrink: 0;
+}
+
+.dp-draggable-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dp-draggable-del {
+    background: transparent;
+    border: none;
+    color: var(--color-text-dim);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.9rem;
+    padding: 0 2px;
+    border-radius: 4px;
+    opacity: 0.65;
+    transition: opacity var(--transition-fast), color var(--transition-fast);
+}
+
+.dp-draggable-del:hover {
+    opacity: 1;
+    color: var(--color-accent-rose);
+}
+
 .dp-card-intro {
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);

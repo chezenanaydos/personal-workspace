@@ -703,8 +703,26 @@
                                 </div>
                             </div>
 
-                            <!-- RIGHT COLUMN: The Big 3, Habits, Scratchpad -->
+                            <!-- RIGHT COLUMN: Draggables, Big 3, Habits, Scratchpad -->
                             <div class="dp-col-sidebar">
+
+                                <!-- Card 0: Draggable Activities Bank -->
+                                <div class="ws-card dp-card dp-draggables-card">
+                                    <div class="ws-card-header">
+                                        <span class="ws-card-title"><i class="bx bx-move"></i> Activities</span>
+                                        <span class="dp-drag-tip">Drag onto a time slot</span>
+                                    </div>
+                                    <form class="dp-draggable-add-form" id="dp-draggable-add-form">
+                                        <input type="text" class="dp-input dp-draggable-input" id="dp-draggable-input"
+                                            placeholder="Add draggable activity..." aria-label="New draggable activity" required>
+                                        <button type="submit" class="btn btn-primary dp-draggable-add-btn" title="Add activity">
+                                            <i class="bx bx-plus"></i> <span>Add</span>
+                                        </button>
+                                    </form>
+                                    <div class="dp-draggables-list" id="dp-draggables-list">
+                                        <!-- Draggable activity chips injected by script.js -->
+                                    </div>
+                                </div>
 
                                 <!-- Card 1: Today's Big 3 Priorities -->
                                 <div class="ws-card dp-card dp-big3-card">
