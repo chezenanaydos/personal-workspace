@@ -3370,38 +3370,143 @@ body.is-dragging-active * {
     transition: width 0.3s ease;
 }
 
-/* Period Switcher Tabs */
-.dp-period-tabs {
-    display: inline-flex;
-    background: var(--color-bg-subtle);
-    padding: 3px;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--color-border);
-    gap: 3px;
+/* Custom Day Templates Bar */
+.dp-templates-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
     margin-bottom: 1rem;
-    align-self: flex-start;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--color-separator);
 }
 
-.dp-period-btn {
-    border: none;
-    background: transparent;
-    padding: 0.35rem 0.75rem;
-    border-radius: var(--radius-sm);
+.dp-template-tabs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    flex: 1;
+    min-width: 0;
+}
+
+.dp-template-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-subtle);
+    color: var(--color-text-muted);
     font-size: var(--font-size-xs);
     font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    transition: all var(--transition-fast);
+}
+
+.dp-template-tab:hover {
+    color: var(--color-text-main);
+    border-color: var(--color-border-hover);
+}
+
+.dp-template-tab.active {
+    background: var(--color-primary-light);
+    color: var(--color-primary);
+    border-color: var(--color-primary);
+}
+
+.dp-tpl-tab-label {
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dp-tpl-tab-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.dp-tpl-icon-btn {
+    background: transparent;
+    border: none;
+    color: inherit;
+    opacity: 0.6;
+    cursor: pointer;
+    font-size: 0.85rem;
+    padding: 1px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 3px;
+}
+
+.dp-tpl-icon-btn:hover {
+    opacity: 1;
+}
+
+.dp-tpl-del-btn:hover {
+    color: var(--color-accent-rose);
+}
+
+.dp-template-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+}
+
+.dp-new-tpl-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: var(--radius-md);
+    border: 1px dashed var(--color-border-hover);
+    background: transparent;
     color: var(--color-text-muted);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
     cursor: pointer;
     transition: all var(--transition-fast);
 }
 
-.dp-period-btn:hover {
-    color: var(--color-text-main);
+.dp-new-tpl-btn:hover {
+    color: var(--color-primary);
+    border-color: var(--color-primary);
+    background: var(--color-primary-light);
 }
 
-.dp-period-btn.active {
+.dp-new-tpl-form {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.dp-new-tpl-input {
+    width: 140px;
+    padding: 0.3rem 0.55rem;
+    font-size: var(--font-size-xs);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-primary);
     background: var(--color-bg-surface);
-    color: var(--color-primary);
-    box-shadow: var(--shadow-xs);
+    color: var(--color-text-main);
+    outline: none;
+    font-family: inherit;
+}
+
+.dp-tpl-mini-btn {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
 }
 
 /* Timeline List */
@@ -3454,18 +3559,180 @@ body.is-dragging-active * {
     font-weight: 700;
     color: var(--color-primary);
     background: var(--color-primary-light);
-    padding: 3px 8px;
+    padding: 4px 10px;
     border-radius: var(--radius-sm);
     border: 1px solid transparent;
     outline: none;
-    width: 120px;
+    min-width: 132px;
     flex-shrink: 0;
-    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+    transition: border-color var(--transition-fast), background-color var(--transition-fast), transform var(--transition-fast);
 }
 
-.dp-block-time:focus {
+.dp-block-time:hover {
     border-color: var(--color-primary);
-    background: var(--color-bg-surface);
+    transform: translateY(-1px);
+}
+
+.dp-add-time-picker {
+    cursor: pointer;
+    width: 190px;
+}
+
+.dp-add-time-picker .dp-input {
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 600;
+}
+
+/* Phone-Style Drag Scroll Wheel Picker Modal */
+.dp-wheel-dialog {
+    max-width: 560px;
+}
+
+.dp-wheel-body {
+    padding: 1.1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.dp-wheel-preview {
+    font-family: var(--font-mono);
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--color-primary);
+    background: var(--color-primary-light);
+    border: 1px solid rgba(99, 102, 241, 0.25);
+    padding: 0.45rem 1.1rem;
+    border-radius: var(--radius-full);
+}
+
+.dp-wheel-hint {
+    font-size: 0.74rem;
+    color: var(--color-text-dim);
+    margin: 0;
+}
+
+.dp-wheel-sides {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.85rem;
+    width: 100%;
+    flex-wrap: wrap;
+}
+
+.dp-wheel-side {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.dp-wheel-side-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-text-muted);
+}
+
+.dp-wheel-arrow {
+    font-size: 1.35rem;
+    color: var(--color-text-dim);
+    padding-top: 1.1rem;
+}
+
+.dp-wheel-drums {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 180px; /* 5 rows * 36px */
+    background: var(--color-bg-subtle);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 0 0.45rem;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 28%, #000 72%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 28%, #000 72%, transparent 100%);
+}
+
+.dp-wheel-highlight {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    top: 72px; /* 2 * 36px */
+    height: 36px;
+    border-radius: var(--radius-md);
+    background: var(--color-primary-light);
+    border: 1px solid var(--color-primary);
+    pointer-events: none;
+    z-index: 1;
+}
+
+.dp-wheel-colon {
+    font-family: var(--font-mono);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--color-text-main);
+    padding: 0 1px;
+    z-index: 2;
+    user-select: none;
+}
+
+.dp-wheel-col {
+    position: relative;
+    z-index: 2;
+    width: 48px;
+    height: 180px;
+    overflow-y: auto;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    padding: 72px 0; /* 2 empty rows top/bottom so edge items center */
+}
+
+.dp-wheel-col::-webkit-scrollbar {
+    display: none;
+}
+
+.dp-wheel-col.is-dragging {
+    cursor: grabbing;
+    scroll-snap-type: none;
+}
+
+.dp-wheel-col.dp-wheel-ampm {
+    width: 52px;
+    margin-left: 2px;
+}
+
+.dp-wheel-item {
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    scroll-snap-align: center;
+    font-family: var(--font-mono);
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--color-text-dim);
+    transition: color 120ms ease, transform 120ms ease;
+}
+
+.dp-wheel-item.is-selected {
+    color: var(--color-text-main);
+    font-weight: 700;
+    transform: scale(1.08);
 }
 
 /* Drop target highlights when dragging an activity onto the timeline */
@@ -3509,6 +3776,62 @@ body.is-dragging-active * {
     border-color: var(--color-primary);
     color: var(--color-primary);
     background: var(--color-primary-light);
+}
+
+/* Inline Time Cascade Confirmation Prompt */
+.dp-time-adjust-prompt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    padding: 0.65rem 0.85rem;
+    margin-bottom: 0.75rem;
+    border-radius: var(--radius-md);
+    background: var(--color-primary-light);
+    border: 1px solid var(--color-primary);
+    animation: fadeIn var(--transition-fast);
+}
+
+.dp-adjust-msg {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--color-text-main);
+    flex: 1;
+    min-width: 200px;
+}
+
+.dp-adjust-msg i {
+    font-size: 1.1rem;
+    color: var(--color-primary);
+    flex-shrink: 0;
+}
+
+.dp-adjust-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+}
+
+.dp-adjust-btn {
+    padding: 0.35rem 0.75rem;
+    font-size: var(--font-size-xs);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.dp-time-undo-prompt {
+    background: var(--color-bg-subtle);
+    border-color: var(--color-accent-emerald);
+}
+
+.dp-time-undo-prompt .dp-adjust-msg i {
+    color: var(--color-accent-emerald);
 }
 
 .dp-block-task {

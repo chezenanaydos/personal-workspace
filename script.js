@@ -700,16 +700,39 @@ document.addEventListener('DOMContentLoaded', () => {
     const dpResetBtn      = document.getElementById('dp-reset-btn');
     const dpProgressText  = document.getElementById('dp-progress-text');
     const dpProgressFill  = document.getElementById('dp-progress-fill');
-    const dpPeriodBtns    = document.querySelectorAll('.dp-period-btn');
+    const dpTemplateTabs  = document.getElementById('dp-template-tabs');
+    const dpNewTplBtn     = document.getElementById('dp-new-template-btn');
+    const dpNewTplForm    = document.getElementById('dp-new-tpl-form');
+    const dpNewTplInput   = document.getElementById('dp-new-tpl-input');
+    const dpNewTplCancel  = document.getElementById('dp-new-tpl-cancel');
     const dpTimelineList  = document.getElementById('dp-timeline-list');
     const dpQuickAddForm  = document.getElementById('dp-quick-add-form');
+    const dpQuickTimeTrig = document.getElementById('dp-quick-time-trigger');
     const dpInputTime     = document.getElementById('dp-input-time');
     const dpInputTask     = document.getElementById('dp-input-task');
-    const dpInputPeriod   = document.getElementById('dp-input-period');
+    const dpWheelModal    = document.getElementById('dp-wheel-modal');
+    const dpWheelCloseBtn = document.getElementById('dp-wheel-close-btn');
+    const dpWheelCancelBtn= document.getElementById('dp-wheel-cancel-btn');
+    const dpWheelApplyBtn = document.getElementById('dp-wheel-apply-btn');
+    const dpWheelPreview  = document.getElementById('dp-wheel-preview');
+    const dpWheelStartHr  = document.getElementById('dp-wheel-start-hr');
+    const dpWheelStartMin = document.getElementById('dp-wheel-start-min');
+    const dpWheelStartAmPm= document.getElementById('dp-wheel-start-ampm');
+    const dpWheelEndHr    = document.getElementById('dp-wheel-end-hr');
+    const dpWheelEndMin   = document.getElementById('dp-wheel-end-min');
+    const dpWheelEndAmPm  = document.getElementById('dp-wheel-end-ampm');
     const dpDragAddForm   = document.getElementById('dp-draggable-add-form');
     const dpDragInput     = document.getElementById('dp-draggable-input');
     const dpDraggablesEl  = document.getElementById('dp-draggables-list');
     const dpSectionEl     = document.getElementById('day-planner');
+    const dpAdjustPrompt  = document.getElementById('dp-time-adjust-prompt');
+    const dpAdjustText    = document.getElementById('dp-adjust-text');
+    const dpAdjustYesBtn  = document.getElementById('dp-adjust-yes-btn');
+    const dpAdjustNoBtn   = document.getElementById('dp-adjust-no-btn');
+    const dpUndoPrompt    = document.getElementById('dp-time-undo-prompt');
+    const dpUndoText      = document.getElementById('dp-undo-text');
+    const dpUndoBtn       = document.getElementById('dp-undo-adjust-btn');
+    const dpUndoDismiss   = document.getElementById('dp-undo-dismiss-btn');
     const dpBig3List      = document.getElementById('dp-big3-list');
     const dpHabitsList    = document.getElementById('dp-habits-list');
     const dpAddHabitBtn   = document.getElementById('dp-add-habit-btn');
@@ -767,16 +790,624 @@ document.addEventListener('DOMContentLoaded', () => {
         dayPlanner.draggables = JSON.parse(JSON.stringify(DEFAULT_DAY_TEMPLATE.draggables));
         safeSetJSON('zen_day_planner_data', dayPlanner);
     }
+    if (!Array.isArray(dayPlanner.templates) || dayPlanner.templates.length === 0) {
+        dayPlanner.templates = [
+            {
+                id: 'tpl_weekday',
+                name: 'Weekday',
+                blocks: JSON.parse(JSON.stringify(dayPlanner.blocks))
+            },
+            {
+                id: 'tpl_weekend',
+                name: 'Weekend',
+                blocks: [
+                    { id: 'w1', time: '9:00 AM - 10:30 AM', task: 'Slow morning, coffee & breakfast', done: false },
+                    { id: 'w2', time: '10:30 AM - 1:00 PM', task: 'Personal project / creative hobby', done: false },
+                    { id: 'w3', time: '2:00 PM - 4:30 PM', task: 'Errands, walk & recharge', done: false },
+                    { id: 'w4', time: '7:00 PM - 10:00 PM', task: 'Relax, gaming or movie night', done: false }
+                ]
+            }
+        ];
+        dayPlanner.activeTemplateId = 'tpl_weekday';
+        safeSetJSON('zen_day_planner_data', dayPlanner);
+    }
 
-    let dpActivePeriod = (dayPlanner && dayPlanner.filterPeriod) ? dayPlanner.filterPeriod : 'all';
+    function getActiveTemplate() {
+        return dayPlanner.templates.find(t => t.id === dayPlanner.activeTemplateId) || dayPlanner.templates[0];
+    }
+
+    if (!dayPlanner.activeTemplateId || !dayPlanner.templates.some(t => t.id === dayPlanner.activeTemplateId)) {
+        dayPlanner.activeTemplateId = dayPlanner.templates[0].id;
+    }
+
     let dpDraggedActivity = '';
+    let dpPendingCascade = null;
+    let dpLastCascadeUndo = null;
+    let dpRenamingTemplateId = null;
+
+    function parseTimeToken(tokenStr) {
+        const m = String(tokenStr || '').trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+        if (!m) return null;
+        const rawHour = parseInt(m[1], 10);
+        const minute = parseInt(m[2], 10);
+        const ampm = m[3] ? m[3].toUpperCase() : '';
+        if (minute < 0 || minute > 59) return null;
+        if (ampm) {
+            if (rawHour < 1 || rawHour > 12) return null;
+            let h24 = rawHour % 12;
+            if (ampm === 'PM') h24 += 12;
+            return {
+                minutesBase: h24 * 60 + minute,
+                hasAmPm: true,
+                ampmSpace: /\s+(AM|PM)$/i.test(tokenStr.trim()),
+                upperAmPm: m[3] === m[3].toUpperCase(),
+                padHour: m[1].length === 2,
+                is24h: false
+            };
+        }
+        if (rawHour < 0 || rawHour > 23) return null;
+        return {
+            minutesBase: rawHour * 60 + minute,
+            hasAmPm: false,
+            ampmSpace: false,
+            upperAmPm: true,
+            padHour: m[1].length === 2,
+            is24h: rawHour === 0 || rawHour >= 13
+        };
+    }
+
+    function parseTimeRange(rangeStr, prevEndAbs = null) {
+        const parts = String(rangeStr || '').trim().match(/^(.+?)\s*(?:-|–|to)\s*(.+)$/i);
+        if (!parts) return null;
+        const start = parseTimeToken(parts[1]);
+        const end = parseTimeToken(parts[2]);
+        if (!start || !end) return null;
+
+        const sepMatch = String(rangeStr || '').match(/^.+?(\s*(?:-|–|to)\s*).+$/i);
+        const sep = sepMatch ? sepMatch[1] : ' - ';
+
+        let startAbs = start.minutesBase;
+        if (!start.hasAmPm && prevEndAbs !== null) {
+            while (startAbs < prevEndAbs - 60 && startAbs + 720 <= prevEndAbs + 720) {
+                startAbs += 720;
+            }
+        }
+
+        let endAbs = end.minutesBase;
+        if (!end.hasAmPm) {
+            while (endAbs < startAbs && endAbs + 720 <= startAbs + 720) {
+                endAbs += 720;
+            }
+        } else if (endAbs < startAbs) {
+            endAbs += 1440;
+        }
+
+        const is24hStyle = start.is24h || end.is24h;
+        return { startAbs, endAbs, start, end, sep, is24hStyle };
+    }
+
+    function resolveTimelineRanges(blocks) {
+        const resolved = [];
+        let prevEndAbs = null;
+        for (let i = 0; i < blocks.length; i++) {
+            const parsed = parseTimeRange(blocks[i].time, prevEndAbs);
+            resolved.push(parsed);
+            if (parsed) prevEndAbs = parsed.endAbs;
+        }
+        return resolved;
+    }
+
+    function formatTimeToken(absMin, style, is24hStyle) {
+        const norm = ((Math.round(absMin) % 1440) + 1440) % 1440;
+        const h24 = Math.floor(norm / 60);
+        const min = norm % 60;
+        const minStr = String(min).padStart(2, '0');
+
+        if (style.hasAmPm) {
+            const isPm = h24 >= 12;
+            const h12 = h24 % 12 || 12;
+            const hStr = style.padHour ? String(h12).padStart(2, '0') : String(h12);
+            const suffix = style.upperAmPm ? (isPm ? 'PM' : 'AM') : (isPm ? 'pm' : 'am');
+            return `${hStr}:${minStr}${style.ampmSpace ? ' ' : ''}${suffix}`;
+        }
+
+        if (is24hStyle) {
+            const hStr = style.padHour ? String(h24).padStart(2, '0') : String(h24);
+            return `${hStr}:${minStr}`;
+        }
+
+        const h12 = h24 % 12 || 12;
+        const hStr = style.padHour ? String(h12).padStart(2, '0') : String(h12);
+        return `${hStr}:${minStr}`;
+    }
+
+    function formatTimeRange(startAbs, endAbs, parsedMeta) {
+        const s = formatTimeToken(startAbs, parsedMeta.start, parsedMeta.is24hStyle);
+        const e = formatTimeToken(endAbs, parsedMeta.end, parsedMeta.is24hStyle);
+        return `${s}${parsedMeta.sep}${e}`;
+    }
+
+    function hideTimeAdjustPrompt() {
+        dpPendingCascade = null;
+        if (dpAdjustPrompt) dpAdjustPrompt.style.display = 'none';
+    }
+
+    function hideTimeUndoPrompt() {
+        dpLastCascadeUndo = null;
+        if (dpUndoPrompt) dpUndoPrompt.style.display = 'none';
+    }
+
+    function formatDeltaLabel(deltaMin) {
+        const abs = Math.abs(deltaMin);
+        const sign = deltaMin > 0 ? '+' : '-';
+        if (abs >= 60) {
+            const h = Math.floor(abs / 60);
+            const m = abs % 60;
+            return m ? `${sign}${h}h ${m}m` : `${sign}${h}h`;
+        }
+        return `${sign}${abs}m`;
+    }
+
+    function promptTimeCascade(blockIdx, oldRange, newRange, snapshot) {
+        hideTimeUndoPrompt();
+        const deltaMin = newRange.endAbs - oldRange.endAbs;
+        if (deltaMin === 0) {
+            hideTimeAdjustPrompt();
+            return;
+        }
+
+        const updates = [];
+        for (let j = blockIdx + 1; j < dayPlanner.blocks.length; j++) {
+            const meta = snapshot[j];
+            if (!meta) continue;
+            updates.push({
+                id: dayPlanner.blocks[j].id,
+                task: dayPlanner.blocks[j].task || 'Next block',
+                oldTime: dayPlanner.blocks[j].time,
+                newTime: formatTimeRange(meta.startAbs + deltaMin, meta.endAbs + deltaMin, meta)
+            });
+        }
+
+        if (updates.length === 0) {
+            hideTimeAdjustPrompt();
+            return;
+        }
+
+        dpPendingCascade = updates;
+        const editedTask = (dayPlanner.blocks[blockIdx].task || 'This block').trim();
+        const firstNext = updates[0];
+        if (dpAdjustText) {
+            dpAdjustText.textContent = `"${editedTask}" shifted by ${formatDeltaLabel(deltaMin)}. Update ${updates.length} following block${updates.length > 1 ? 's' : ''} (e.g. "${firstNext.task}" → ${firstNext.newTime})?`;
+        }
+        if (dpAdjustPrompt) dpAdjustPrompt.style.display = 'flex';
+    }
+
+    if (dpAdjustYesBtn) {
+        dpAdjustYesBtn.addEventListener('click', () => {
+            if (!dpPendingCascade) return;
+            const applied = dpPendingCascade;
+            dpLastCascadeUndo = applied.map(u => ({ id: u.id, oldTime: u.oldTime }));
+            applied.forEach(upd => {
+                const target = dayPlanner.blocks.find(b => b.id === upd.id);
+                if (target) target.time = upd.newTime;
+            });
+            hideTimeAdjustPrompt();
+            saveDayPlanner();
+            renderTimeBlocks();
+
+            if (dpUndoText) {
+                dpUndoText.textContent = `Updated ${applied.length} following time block${applied.length > 1 ? 's' : ''}.`;
+            }
+            if (dpUndoPrompt) dpUndoPrompt.style.display = 'flex';
+        });
+    }
+
+    if (dpAdjustNoBtn) {
+        dpAdjustNoBtn.addEventListener('click', hideTimeAdjustPrompt);
+    }
+
+    if (dpUndoBtn) {
+        dpUndoBtn.addEventListener('click', () => {
+            if (!dpLastCascadeUndo) return;
+            dpLastCascadeUndo.forEach(item => {
+                const target = dayPlanner.blocks.find(b => b.id === item.id);
+                if (target) target.time = item.oldTime;
+            });
+            hideTimeUndoPrompt();
+            saveDayPlanner();
+            renderTimeBlocks();
+        });
+    }
+
+    if (dpUndoDismiss) {
+        dpUndoDismiss.addEventListener('click', hideTimeUndoPrompt);
+    }
 
     function saveDayPlanner() {
+        const activeTpl = getActiveTemplate();
+        if (activeTpl) {
+            activeTpl.blocks = JSON.parse(JSON.stringify(dayPlanner.blocks));
+        }
         safeSetJSON('zen_day_planner_data', dayPlanner);
         if (dpAutosaveBadge) {
             dpAutosaveBadge.innerHTML = '<i class="bx bx-check"></i> Auto-saved';
             dpAutosaveBadge.style.opacity = '1';
         }
+    }
+
+    function renderTemplateTabs() {
+        if (!dpTemplateTabs) return;
+        dpTemplateTabs.innerHTML = '';
+
+        dayPlanner.templates.forEach(tpl => {
+            const isActive = tpl.id === dayPlanner.activeTemplateId;
+            if (dpRenamingTemplateId === tpl.id) {
+                const form = document.createElement('form');
+                form.className = 'dp-new-tpl-form';
+                const inp = document.createElement('input');
+                inp.type = 'text';
+                inp.className = 'dp-new-tpl-input';
+                inp.maxLength = 32;
+                inp.value = tpl.name || '';
+                form.appendChild(inp);
+
+                const commitRename = (save) => {
+                    if (dpRenamingTemplateId !== tpl.id) return;
+                    const nextName = inp.value.trim();
+                    if (save && nextName) {
+                        tpl.name = nextName;
+                        saveDayPlanner();
+                    }
+                    dpRenamingTemplateId = null;
+                    renderTemplateTabs();
+                };
+
+                form.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    commitRename(true);
+                });
+                inp.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') {
+                        e.preventDefault();
+                        commitRename(false);
+                    }
+                });
+                inp.addEventListener('blur', () => commitRename(true));
+                dpTemplateTabs.appendChild(form);
+                window.setTimeout(() => { inp.focus(); inp.select(); }, 10);
+                return;
+            }
+
+            const tab = document.createElement('div');
+            tab.className = 'dp-template-tab' + (isActive ? ' active' : '');
+            tab.setAttribute('role', 'tab');
+            tab.setAttribute('aria-selected', String(isActive));
+            tab.title = 'Click to switch template · Double-click to rename';
+
+            const label = document.createElement('span');
+            label.className = 'dp-tpl-tab-label';
+            label.textContent = tpl.name || 'Untitled';
+            tab.appendChild(label);
+
+            const actions = document.createElement('span');
+            actions.className = 'dp-tpl-tab-actions';
+
+            const renBtn = document.createElement('button');
+            renBtn.type = 'button';
+            renBtn.className = 'dp-tpl-icon-btn';
+            renBtn.title = 'Rename template';
+            renBtn.setAttribute('aria-label', 'Rename template');
+            renBtn.innerHTML = '<i class="bx bx-pencil"></i>';
+            renBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                dpRenamingTemplateId = tpl.id;
+                renderTemplateTabs();
+            });
+            actions.appendChild(renBtn);
+
+            if (dayPlanner.templates.length > 1) {
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'dp-tpl-icon-btn dp-tpl-del-btn';
+                delBtn.title = 'Delete template';
+                delBtn.setAttribute('aria-label', 'Delete template');
+                delBtn.innerHTML = '<i class="bx bx-x"></i>';
+                delBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (!confirm(`Delete template "${tpl.name}"?`)) return;
+                    dayPlanner.templates = dayPlanner.templates.filter(t => t.id !== tpl.id);
+                    if (dayPlanner.activeTemplateId === tpl.id) {
+                        dayPlanner.activeTemplateId = dayPlanner.templates[0].id;
+                        dayPlanner.blocks = JSON.parse(JSON.stringify(dayPlanner.templates[0].blocks || []));
+                    }
+                    hideTimeAdjustPrompt();
+                    hideTimeUndoPrompt();
+                    saveDayPlanner();
+                    renderTemplateTabs();
+                    renderTimeBlocks();
+                });
+                actions.appendChild(delBtn);
+            }
+
+            tab.appendChild(actions);
+
+            tab.addEventListener('click', () => {
+                if (dayPlanner.activeTemplateId === tpl.id) return;
+                // Sync current blocks to current template before switching
+                saveDayPlanner();
+                dayPlanner.activeTemplateId = tpl.id;
+                dayPlanner.blocks = JSON.parse(JSON.stringify(tpl.blocks || []));
+                hideTimeAdjustPrompt();
+                hideTimeUndoPrompt();
+                safeSetJSON('zen_day_planner_data', dayPlanner);
+                renderTemplateTabs();
+                renderTimeBlocks();
+            });
+
+            tab.addEventListener('dblclick', (e) => {
+                e.stopPropagation();
+                dpRenamingTemplateId = tpl.id;
+                renderTemplateTabs();
+            });
+
+            dpTemplateTabs.appendChild(tab);
+        });
+    }
+
+    if (dpNewTplBtn && dpNewTplForm && dpNewTplInput) {
+        dpNewTplBtn.addEventListener('click', () => {
+            dpNewTplBtn.style.display = 'none';
+            dpNewTplForm.style.display = 'inline-flex';
+            dpNewTplInput.value = '';
+            dpNewTplInput.focus();
+        });
+
+        const closeNewTplForm = () => {
+            dpNewTplForm.style.display = 'none';
+            dpNewTplBtn.style.display = 'inline-flex';
+            dpNewTplInput.value = '';
+        };
+
+        if (dpNewTplCancel) {
+            dpNewTplCancel.addEventListener('click', closeNewTplForm);
+        }
+
+        dpNewTplForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = dpNewTplInput.value.trim();
+            if (!name) {
+                dpNewTplInput.focus();
+                return;
+            }
+            saveDayPlanner();
+            const newTpl = {
+                id: 'tpl_' + Date.now(),
+                name,
+                blocks: []
+            };
+            dayPlanner.templates.push(newTpl);
+            dayPlanner.activeTemplateId = newTpl.id;
+            dayPlanner.blocks = [];
+            hideTimeAdjustPrompt();
+            hideTimeUndoPrompt();
+            saveDayPlanner();
+            closeNewTplForm();
+            renderTemplateTabs();
+            renderTimeBlocks();
+        });
+    }
+
+    /* =========================================================
+       PHONE-STYLE DRAGGABLE SCROLL WHEEL TIME PICKER
+       ========================================================= */
+    const WHEEL_ITEM_H = 36;
+    const WHEEL_HOURS = ['1','2','3','4','5','6','7','8','9','10','11','12'];
+    const WHEEL_MINS = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+    const WHEEL_AMPM = ['AM', 'PM'];
+    let dpWheelTarget = null; // { mode: 'block', blockId } | { mode: 'quick' }
+
+    function createWheelColumn(colEl, items, onChange) {
+        if (!colEl) return null;
+        colEl.innerHTML = items.map((val, idx) =>
+            `<div class="dp-wheel-item" data-idx="${idx}">${esc(val)}</div>`
+        ).join('');
+
+        const itemEls = Array.from(colEl.querySelectorAll('.dp-wheel-item'));
+
+        const getSelectedIdx = () => {
+            const raw = Math.round(colEl.scrollTop / WHEEL_ITEM_H);
+            return Math.max(0, Math.min(items.length - 1, raw));
+        };
+
+        const highlightSelected = () => {
+            const activeIdx = getSelectedIdx();
+            itemEls.forEach((el, i) => el.classList.toggle('is-selected', i === activeIdx));
+        };
+
+        colEl.addEventListener('scroll', () => {
+            highlightSelected();
+            if (onChange) onChange();
+        });
+
+        let dragState = null;
+
+        colEl.addEventListener('pointerdown', (e) => {
+            dragState = {
+                pointerId: e.pointerId,
+                startY: e.clientY,
+                startScroll: colEl.scrollTop,
+                moved: false
+            };
+            colEl.classList.add('is-dragging');
+            try { colEl.setPointerCapture(e.pointerId); } catch (err) {}
+        });
+
+        colEl.addEventListener('pointermove', (e) => {
+            if (!dragState || e.pointerId !== dragState.pointerId) return;
+            const dy = e.clientY - dragState.startY;
+            if (Math.abs(dy) > 3) dragState.moved = true;
+            colEl.scrollTop = dragState.startScroll - dy;
+        });
+
+        const endDrag = (e) => {
+            if (!dragState || e.pointerId !== dragState.pointerId) return;
+            const wasMoved = dragState.moved;
+            dragState = null;
+            colEl.classList.remove('is-dragging');
+            try { colEl.releasePointerCapture(e.pointerId); } catch (err) {}
+
+            if (!wasMoved) {
+                const clickedItem = e.target.closest('.dp-wheel-item');
+                if (clickedItem) {
+                    const idx = parseInt(clickedItem.getAttribute('data-idx'), 10);
+                    if (!isNaN(idx)) {
+                        colEl.scrollTo({ top: idx * WHEEL_ITEM_H, behavior: 'smooth' });
+                        return;
+                    }
+                }
+            }
+            const snapIdx = getSelectedIdx();
+            colEl.scrollTo({ top: snapIdx * WHEEL_ITEM_H, behavior: 'smooth' });
+        };
+
+        colEl.addEventListener('pointerup', endDrag);
+        colEl.addEventListener('pointercancel', endDrag);
+
+        return {
+            getValue: () => items[getSelectedIdx()],
+            setValue: (val) => {
+                const idx = items.indexOf(String(val));
+                const targetIdx = idx !== -1 ? idx : 0;
+                colEl.scrollTop = targetIdx * WHEEL_ITEM_H;
+                highlightSelected();
+            }
+        };
+    }
+
+    function updateWheelPreview() {
+        if (!dpWheelPreview || !wheelStartHr) return;
+        const formatted = readWheelRangeFormatted();
+        dpWheelPreview.textContent = formatted;
+    }
+
+    const wheelStartHr   = createWheelColumn(dpWheelStartHr, WHEEL_HOURS, updateWheelPreview);
+    const wheelStartMin  = createWheelColumn(dpWheelStartMin, WHEEL_MINS, updateWheelPreview);
+    const wheelStartAmPm = createWheelColumn(dpWheelStartAmPm, WHEEL_AMPM, updateWheelPreview);
+    const wheelEndHr     = createWheelColumn(dpWheelEndHr, WHEEL_HOURS, updateWheelPreview);
+    const wheelEndMin    = createWheelColumn(dpWheelEndMin, WHEEL_MINS, updateWheelPreview);
+    const wheelEndAmPm   = createWheelColumn(dpWheelEndAmPm, WHEEL_AMPM, updateWheelPreview);
+
+    function absMinToWheelParts(absMin) {
+        const norm = ((Math.round(absMin) % 1440) + 1440) % 1440;
+        const h24 = Math.floor(norm / 60);
+        const min = norm % 60;
+        return {
+            hr: String(h24 % 12 || 12),
+            min: String(min).padStart(2, '0'),
+            ampm: h24 >= 12 ? 'PM' : 'AM'
+        };
+    }
+
+    function readWheelRangeFormatted() {
+        const s = `${wheelStartHr.getValue()}:${wheelStartMin.getValue()} ${wheelStartAmPm.getValue()}`;
+        const e = `${wheelEndHr.getValue()}:${wheelEndMin.getValue()} ${wheelEndAmPm.getValue()}`;
+        return `${s} - ${e}`;
+    }
+
+    function openWheelPicker(target) {
+        if (!dpWheelModal || !wheelStartHr) return;
+        dpWheelTarget = target;
+
+        let startAbs = 8 * 60;
+        let endAbs = 9 * 60;
+
+        if (target.mode === 'block') {
+            const idx = dayPlanner.blocks.findIndex(b => b.id === target.blockId);
+            if (idx !== -1) {
+                const resolved = resolveTimelineRanges(dayPlanner.blocks)[idx];
+                if (resolved) {
+                    startAbs = resolved.startAbs;
+                    endAbs = resolved.endAbs;
+                }
+            }
+        } else if (target.mode === 'quick' && dpInputTime) {
+            const parsed = parseTimeRange(dpInputTime.value);
+            if (parsed) {
+                startAbs = parsed.startAbs;
+                endAbs = parsed.endAbs;
+            }
+        }
+
+        const sp = absMinToWheelParts(startAbs);
+        const ep = absMinToWheelParts(endAbs);
+
+        dpWheelModal.style.display = 'flex';
+        window.requestAnimationFrame(() => {
+            wheelStartHr.setValue(sp.hr);
+            wheelStartMin.setValue(sp.min);
+            wheelStartAmPm.setValue(sp.ampm);
+            wheelEndHr.setValue(ep.hr);
+            wheelEndMin.setValue(ep.min);
+            wheelEndAmPm.setValue(ep.ampm);
+            updateWheelPreview();
+        });
+    }
+
+    function closeWheelPicker() {
+        if (dpWheelModal) dpWheelModal.style.display = 'none';
+        dpWheelTarget = null;
+    }
+
+    if (dpWheelCloseBtn) dpWheelCloseBtn.addEventListener('click', closeWheelPicker);
+    if (dpWheelCancelBtn) dpWheelCancelBtn.addEventListener('click', closeWheelPicker);
+    if (dpWheelModal) {
+        dpWheelModal.addEventListener('click', (e) => {
+            if (e.target === dpWheelModal) closeWheelPicker();
+        });
+    }
+
+    if (dpWheelApplyBtn) {
+        dpWheelApplyBtn.addEventListener('click', () => {
+            if (!dpWheelTarget) return;
+            const formatted = readWheelRangeFormatted();
+            const target = dpWheelTarget;
+
+            if (target.mode === 'quick') {
+                if (dpInputTime) dpInputTime.value = formatted;
+                closeWheelPicker();
+                return;
+            }
+
+            if (target.mode === 'block') {
+                const blockIdx = dayPlanner.blocks.findIndex(b => b.id === target.blockId);
+                if (blockIdx === -1) {
+                    closeWheelPicker();
+                    return;
+                }
+
+                const snapshot = resolveTimelineRanges(dayPlanner.blocks);
+                const oldRange = snapshot[blockIdx];
+                const prevEndAbs = blockIdx > 0 && snapshot[blockIdx - 1]
+                    ? snapshot[blockIdx - 1].endAbs
+                    : null;
+
+                dayPlanner.blocks[blockIdx].time = formatted;
+                saveDayPlanner();
+                closeWheelPicker();
+                renderTimeBlocks(target.blockId);
+
+                const newRange = parseTimeRange(formatted, prevEndAbs);
+                if (oldRange && newRange) {
+                    promptTimeCascade(blockIdx, oldRange, newRange, snapshot);
+                } else {
+                    hideTimeAdjustPrompt();
+                }
+            }
+        });
+    }
+
+    if (dpQuickTimeTrig) {
+        dpQuickTimeTrig.addEventListener('click', () => openWheelPicker({ mode: 'quick' }));
     }
 
     // Dynamic greeting & date
@@ -806,30 +1437,35 @@ document.addEventListener('DOMContentLoaded', () => {
     function addDroppedNewBlock(activityText) {
         const clean = String(activityText || '').trim();
         if (!clean) return;
-        const period = dpActivePeriod === 'all' ? 'morning' : dpActivePeriod;
+        const resolved = resolveTimelineRanges(dayPlanner.blocks);
+        const lastRange = resolved.filter(Boolean).pop();
+        let defaultTime = '8:00 AM - 9:00 AM';
+        if (lastRange) {
+            const sp = absMinToWheelParts(lastRange.endAbs);
+            const ep = absMinToWheelParts(lastRange.endAbs + 60);
+            defaultTime = `${sp.hr}:${sp.min} ${sp.ampm} - ${ep.hr}:${ep.min} ${ep.ampm}`;
+        }
         const newId = 'b_' + Date.now();
         dayPlanner.blocks.push({
             id: newId,
-            time: 'Set time',
+            time: defaultTime,
             task: clean,
-            period,
             done: false
         });
         saveDayPlanner();
         renderTimeBlocks(newId);
+        openWheelPicker({ mode: 'block', blockId: newId });
     }
 
     // Render Timeline Blocks
-    function renderTimeBlocks(focusNewTimeId = null, flashBlockId = null) {
+    function renderTimeBlocks(flashBlockId = null) {
         if (!dpTimelineList) return;
 
-        const filtered = (dpActivePeriod === 'all')
-            ? dayPlanner.blocks
-            : dayPlanner.blocks.filter(b => b.period === dpActivePeriod);
+        const blocks = dayPlanner.blocks;
 
         // Update progress bar
-        const total = dayPlanner.blocks.length;
-        const doneCount = dayPlanner.blocks.filter(b => b.done).length;
+        const total = blocks.length;
+        const doneCount = blocks.filter(b => b.done).length;
         const pct = total === 0 ? 0 : Math.round((doneCount / total) * 100);
 
         if (dpProgressText) {
@@ -839,23 +1475,24 @@ document.addEventListener('DOMContentLoaded', () => {
             dpProgressFill.style.width = `${pct}%`;
         }
 
-        const blocksHtml = filtered.length === 0
+        const blocksHtml = blocks.length === 0
             ? `
                 <div style="text-align:center; padding: 2.25rem 1rem; color: var(--color-text-dim);">
                     <i class="bx bx-time" style="font-size: 2.5rem; margin-bottom: 0.5rem; display:block;"></i>
-                    <p style="font-size: 0.9rem;">No blocks scheduled for this period.</p>
-                    <p style="font-size: 0.78rem;">Drag an activity from the right or use the quick add bar below.</p>
+                    <p style="font-size: 0.9rem;">No blocks in this template yet.</p>
+                    <p style="font-size: 0.78rem;">Drag an activity from the right or add a time block below.</p>
                 </div>
             `
-            : filtered.map(b => {
-                const periodEmoji = (b.period === 'morning') ? '🌅' : (b.period === 'afternoon') ? '☀️' : '🌙';
+            : blocks.map(b => {
                 const flashCls = flashBlockId === b.id ? ' dp-just-dropped' : '';
                 return `
                     <div class="dp-block-item ${b.done ? 'is-done' : ''}${flashCls}" data-id="${b.id}">
                         <input type="checkbox" class="dp-block-checkbox" ${b.done ? 'checked' : ''} title="Mark done">
-                        <input type="text" class="dp-block-time" value="${esc(b.time)}" title="Click to edit time" aria-label="Block time">
+                        <button type="button" class="dp-block-time" title="Click to drag &amp; pick time" aria-label="Change time: ${esc(b.time)}">
+                            <i class="bx bx-time-five"></i>
+                            <span>${esc(b.time)}</span>
+                        </button>
                         <input type="text" class="dp-block-task" value="${esc(b.task)}" title="Click to edit task (or drop an activity here)" aria-label="Block task">
-                        <span class="dp-block-period-badge">${periodEmoji} ${esc(b.period)}</span>
                         <button type="button" class="dp-block-del-btn" title="Delete block">
                             <i class="bx bx-trash"></i>
                         </button>
@@ -877,7 +1514,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!block) return;
 
             const chk = itemEl.querySelector('.dp-block-checkbox');
-            const timeIn = itemEl.querySelector('.dp-block-time');
+            const timeBtn = itemEl.querySelector('.dp-block-time');
             const taskIn = itemEl.querySelector('.dp-block-task');
             const delBtn = itemEl.querySelector('.dp-block-del-btn');
 
@@ -890,17 +1527,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             }
 
-            if (timeIn) {
-                timeIn.addEventListener('input', () => {
-                    block.time = timeIn.value;
-                    saveDayPlanner();
+            if (timeBtn) {
+                timeBtn.addEventListener('click', () => {
+                    openWheelPicker({ mode: 'block', blockId: id });
                 });
-                if (focusNewTimeId === id) {
-                    window.setTimeout(() => {
-                        timeIn.focus();
-                        timeIn.select();
-                    }, 20);
-                }
             }
 
             if (taskIn) {
@@ -913,6 +1543,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (delBtn) {
                 delBtn.addEventListener('click', () => {
                     dayPlanner.blocks = dayPlanner.blocks.filter(b => b.id !== id);
+                    hideTimeAdjustPrompt();
+                    hideTimeUndoPrompt();
                     saveDayPlanner();
                     renderTimeBlocks();
                 });
@@ -941,7 +1573,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 block.task = clean;
                 block.done = false;
                 saveDayPlanner();
-                renderTimeBlocks(null, id);
+                renderTimeBlocks(id);
             });
         });
 
@@ -1148,41 +1780,26 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             const time = dpInputTime ? dpInputTime.value.trim() : '';
             const task = dpInputTask ? dpInputTask.value.trim() : '';
-            const period = dpInputPeriod ? dpInputPeriod.value : 'morning';
 
             if (!time || !task) return;
 
-            const newBlock = {
-                id: 'b_' + Date.now(),
+            const newId = 'b_' + Date.now();
+            dayPlanner.blocks.push({
+                id: newId,
                 time,
                 task,
-                period,
                 done: false
-            };
+            });
 
-            dayPlanner.blocks.push(newBlock);
             saveDayPlanner();
-            renderTimeBlocks();
+            renderTimeBlocks(newId);
 
-            if (dpInputTime) dpInputTime.value = '';
-            if (dpInputTask) dpInputTask.value = '';
-            if (dpInputTime) dpInputTime.focus();
+            if (dpInputTask) {
+                dpInputTask.value = '';
+                dpInputTask.focus();
+            }
         });
     }
-
-    // Period Filter Tabs
-    dpPeriodBtns.forEach(btn => {
-        const periodVal = btn.getAttribute('data-period') || 'all';
-        btn.classList.toggle('active', periodVal === dpActivePeriod);
-        btn.addEventListener('click', () => {
-            dpPeriodBtns.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            dpActivePeriod = periodVal;
-            dayPlanner.filterPeriod = dpActivePeriod;
-            saveDayPlanner();
-            renderTimeBlocks();
-        });
-    });
 
     // Daily Scratchpad
     if (dpScratchpad) {
@@ -1211,11 +1828,14 @@ document.addEventListener('DOMContentLoaded', () => {
     // "Sample Template"
     if (dpTemplateBtn) {
         dpTemplateBtn.addEventListener('click', () => {
-            if (confirm("Load the sample productive day schedule? This will set up a standard morning, afternoon, and evening routine.")) {
+            if (confirm("Load the sample productive day schedule into this template?")) {
                 dayPlanner.blocks = JSON.parse(JSON.stringify(DEFAULT_DAY_TEMPLATE.blocks));
                 dayPlanner.big3 = JSON.parse(JSON.stringify(DEFAULT_DAY_TEMPLATE.big3));
                 dayPlanner.habits = JSON.parse(JSON.stringify(DEFAULT_DAY_TEMPLATE.habits));
+                hideTimeAdjustPrompt();
+                hideTimeUndoPrompt();
                 saveDayPlanner();
+                renderTemplateTabs();
                 renderTimeBlocks();
                 renderBig3();
                 renderHabits();
@@ -1225,6 +1845,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Initialize Day Planner
     updateDayPlannerHeader();
+    renderTemplateTabs();
     renderTimeBlocks();
     renderDraggables();
     renderBig3();
