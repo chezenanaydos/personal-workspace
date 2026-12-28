@@ -4740,12 +4740,65 @@ body.dark-mode .tt-letter.is-extra {
     color: var(--color-text-muted);
 }
 
-/* --- Two column body: form + list --- */
-.clm-grid {
+/* --- Collapsible Add Client Dropdown & Form --- */
+.clm-card-wrap {
+    display: block;
+}
+
+.clm-add-toggle-btn {
+    width: auto;
+    height: auto;
+    padding: 0.4rem 0.8rem;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    gap: 0.35rem;
+    border-radius: var(--radius-md);
+}
+
+.clm-add-toggle-btn .clm-chevron {
+    transition: transform var(--transition-fast);
+    font-size: 1rem;
+}
+
+.clm-add-toggle-btn.is-open .clm-chevron {
+    transform: rotate(180deg);
+}
+
+.clm-add-dropdown {
+    background: var(--color-bg-subtle);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 1rem;
+    margin-bottom: 0.75rem;
+    animation: fadeIn var(--transition-fast);
+}
+
+.clm-form-grid-3 {
     display: grid;
-    grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
-    gap: 1.25rem;
-    align-items: start;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.7rem;
+}
+
+.clm-form-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+}
+
+.clm-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.15rem;
+}
+
+.clm-btn-sm {
+    padding: 0.45rem 0.9rem;
+    font-size: var(--font-size-xs);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
 }
 
 .clm-list-card {
@@ -4757,6 +4810,10 @@ body.dark-mode .tt-letter.is-extra {
     min-height: 76px;
     line-height: 1.45;
     font-family: inherit;
+}
+
+.clm-textarea-sm {
+    min-height: 54px;
 }
 
 /* --- List toolbar --- */
@@ -4918,6 +4975,57 @@ body.dark-mode .tt-letter.is-extra {
     flex-shrink: 0;
 }
 
+.clm-details-line {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    margin-top: 0.28rem;
+    font-size: 0.75rem;
+    color: var(--color-text-soft, var(--color-text-muted));
+}
+
+.clm-detail-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    line-height: 1.35;
+}
+
+.clm-detail-label {
+    font-weight: 700;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--color-text-dim);
+    flex-shrink: 0;
+}
+
+.clm-due-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 2px 7px;
+    border-radius: var(--radius-full);
+    font-size: 0.68rem;
+    font-weight: 600;
+    background: var(--color-bg-surface);
+    border: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    white-space: nowrap;
+}
+
+.clm-due-badge.is-overdue {
+    color: var(--color-accent-rose);
+    border-color: rgba(225, 29, 72, 0.35);
+    background: rgba(225, 29, 72, 0.08);
+}
+
+.clm-due-badge.is-soon {
+    color: var(--color-accent-amber);
+    border-color: rgba(217, 119, 6, 0.35);
+    background: rgba(217, 119, 6, 0.1);
+}
+
 .clm-actions {
     display: inline-flex;
     align-items: center;
@@ -5057,7 +5165,8 @@ body.dark-mode .clm-badge.status-past,
 }
 
 @media (max-width: 900px) {
-    .clm-grid {
+    .clm-form-grid-3,
+    .clm-form-grid-2 {
         grid-template-columns: 1fr;
     }
 

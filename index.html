@@ -1120,57 +1120,9 @@
                                 </div>
                             </div>
 
-                            <div class="clm-grid">
+                            <div class="clm-card-wrap">
 
-                                <!-- Add Client -->
-                                <div class="ws-card">
-                                    <div class="ws-card-header">
-                                        <span class="ws-card-title"><i class="bx bx-user-plus"></i> Add Client</span>
-                                    </div>
-                                    <form id="clm-add-form" class="fin-form" novalidate autocomplete="off">
-                                        <div class="fin-field">
-                                            <label for="clm-add-name">Name *</label>
-                                            <input type="text" id="clm-add-name" class="fin-input"
-                                                placeholder="e.g. Anna Kowalska" required>
-                                        </div>
-                                        <div class="fin-field">
-                                            <label for="clm-add-company">Company</label>
-                                            <input type="text" id="clm-add-company" class="fin-input"
-                                                placeholder="e.g. Northwind Studio (optional)">
-                                        </div>
-                                        <div class="fin-field-row">
-                                            <div class="fin-field">
-                                                <label for="clm-add-email">Email</label>
-                                                <input type="email" id="clm-add-email" class="fin-input"
-                                                    placeholder="name@example.com">
-                                            </div>
-                                            <div class="fin-field">
-                                                <label for="clm-add-phone">Phone</label>
-                                                <input type="tel" id="clm-add-phone" class="fin-input"
-                                                    placeholder="+48 600 000 000">
-                                            </div>
-                                        </div>
-                                        <div class="fin-field">
-                                            <label for="clm-add-status">Status</label>
-                                            <select id="clm-add-status" class="fin-input">
-                                                <option value="Lead">Lead</option>
-                                                <option value="Active">Active</option>
-                                                <option value="On Hold">On Hold</option>
-                                                <option value="Past Client">Past Client</option>
-                                            </select>
-                                        </div>
-                                        <div class="fin-field">
-                                            <label for="clm-add-notes">Notes</label>
-                                            <textarea id="clm-add-notes" class="fin-input clm-textarea" rows="3"
-                                                placeholder="How you met, what they need, next follow-up..."></textarea>
-                                        </div>
-                                        <button type="submit" class="btn btn-primary fin-submit">
-                                            <i class="bx bx-plus"></i> Add Client
-                                        </button>
-                                    </form>
-                                </div>
-
-                                <!-- Clients List -->
+                                <!-- Clients List + Collapsible Add Client Dropdown -->
                                 <div class="ws-card clm-list-card">
                                     <div class="ws-card-header clm-list-header">
                                         <span class="ws-card-title"><i class="bx bx-contacts"></i> Clients</span>
@@ -1197,8 +1149,82 @@
                                                 title="Reset filters" aria-label="Reset filters" style="display: none;">
                                                 <i class="bx bx-reset"></i>
                                             </button>
+                                            <button type="button" class="btn btn-primary ws-btn-sm clm-add-toggle-btn"
+                                                id="clm-add-toggle-btn" aria-expanded="false"
+                                                aria-controls="clm-add-dropdown">
+                                                <i class="bx bx-user-plus"></i>
+                                                <span>Add Client</span>
+                                                <i class="bx bx-chevron-down clm-chevron"></i>
+                                            </button>
                                         </div>
                                     </div>
+
+                                    <!-- Collapsible Add Client Dropdown Panel -->
+                                    <div class="clm-add-dropdown" id="clm-add-dropdown" style="display: none;">
+                                        <form id="clm-add-form" class="fin-form" novalidate autocomplete="off">
+                                            <div class="clm-form-grid-3">
+                                                <div class="fin-field">
+                                                    <label for="clm-add-name">Name *</label>
+                                                    <input type="text" id="clm-add-name" class="fin-input"
+                                                        placeholder="e.g. Anna Kowalska" required>
+                                                </div>
+                                                <div class="fin-field">
+                                                    <label for="clm-add-company">Company</label>
+                                                    <input type="text" id="clm-add-company" class="fin-input"
+                                                        placeholder="e.g. Northwind Studio (optional)">
+                                                </div>
+                                                <div class="fin-field">
+                                                    <label for="clm-add-status">Status</label>
+                                                    <select id="clm-add-status" class="fin-input">
+                                                        <option value="Lead">Lead</option>
+                                                        <option value="Active">Active</option>
+                                                        <option value="On Hold">On Hold</option>
+                                                        <option value="Past Client">Past Client</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                            <div class="clm-form-grid-3">
+                                                <div class="fin-field">
+                                                    <label for="clm-add-email">Email</label>
+                                                    <input type="email" id="clm-add-email" class="fin-input"
+                                                        placeholder="name@example.com">
+                                                </div>
+                                                <div class="fin-field">
+                                                    <label for="clm-add-phone">Phone</label>
+                                                    <input type="tel" id="clm-add-phone" class="fin-input"
+                                                        placeholder="+48 600 000 000">
+                                                </div>
+                                                <div class="fin-field">
+                                                    <label for="clm-add-due">Due Date</label>
+                                                    <input type="date" id="clm-add-due" class="fin-input">
+                                                </div>
+                                            </div>
+                                            <div class="clm-form-grid-2">
+                                                <div class="fin-field">
+                                                    <label for="clm-add-request">Request</label>
+                                                    <textarea id="clm-add-request" class="fin-input clm-textarea clm-textarea-sm" rows="2"
+                                                        placeholder="What is the client requesting?"></textarea>
+                                                </div>
+                                                <div class="fin-field">
+                                                    <label for="clm-add-deliverables">Deliverables</label>
+                                                    <textarea id="clm-add-deliverables" class="fin-input clm-textarea clm-textarea-sm" rows="2"
+                                                        placeholder="e.g. Landing page, Figma mockup, source code..."></textarea>
+                                                </div>
+                                            </div>
+                                            <div class="fin-field">
+                                                <label for="clm-add-notes">Notes</label>
+                                                <textarea id="clm-add-notes" class="fin-input clm-textarea clm-textarea-sm" rows="2"
+                                                    placeholder="How you met, next follow-up, extra details..."></textarea>
+                                            </div>
+                                            <div class="clm-form-actions">
+                                                <button type="button" class="btn btn-secondary clm-btn-sm" id="clm-add-cancel-btn">Cancel</button>
+                                                <button type="submit" class="btn btn-primary clm-btn-sm">
+                                                    <i class="bx bx-plus"></i> Save Client
+                                                </button>
+                                            </div>
+                                        </form>
+                                    </div>
+
                                     <div class="clm-list-meta">
                                         <span id="clm-count-indicator">Showing 0 clients</span>
                                     </div>
@@ -1206,8 +1232,10 @@
                                     <div class="clm-empty" id="clm-empty">
                                         <i class="bx bx-user-circle"></i>
                                         <h3 id="clm-empty-title">No clients yet</h3>
-                                        <p id="clm-empty-text">Add your first client on the left to start building your
-                                            list.</p>
+                                        <p id="clm-empty-text">Click Add Client above to add your first client.</p>
+                                        <button type="button" class="clm-empty-btn" id="clm-empty-add-btn">
+                                            <i class="bx bx-user-plus"></i> Add Client
+                                        </button>
                                         <button type="button" class="clm-empty-btn" id="clm-empty-reset-btn"
                                             style="display: none;">
                                             <i class="bx bx-reset"></i> Clear filters
@@ -1252,18 +1280,34 @@
                                     <input type="tel" id="clm-edit-phone" class="fin-input">
                                 </div>
                             </div>
+                            <div class="form-row">
+                                <div class="form-group" style="flex: 1;">
+                                    <label for="clm-edit-status">Status</label>
+                                    <select id="clm-edit-status" class="fin-input">
+                                        <option value="Lead">Lead</option>
+                                        <option value="Active">Active</option>
+                                        <option value="On Hold">On Hold</option>
+                                        <option value="Past Client">Past Client</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="flex: 1;">
+                                    <label for="clm-edit-due">Due Date</label>
+                                    <input type="date" id="clm-edit-due" class="fin-input">
+                                </div>
+                            </div>
                             <div class="form-group">
-                                <label for="clm-edit-status">Status</label>
-                                <select id="clm-edit-status" class="fin-input">
-                                    <option value="Lead">Lead</option>
-                                    <option value="Active">Active</option>
-                                    <option value="On Hold">On Hold</option>
-                                    <option value="Past Client">Past Client</option>
-                                </select>
+                                <label for="clm-edit-request">Request</label>
+                                <textarea id="clm-edit-request" class="fin-input clm-textarea clm-textarea-sm" rows="2"
+                                    placeholder="What is the client requesting?"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label for="clm-edit-deliverables">Deliverables</label>
+                                <textarea id="clm-edit-deliverables" class="fin-input clm-textarea clm-textarea-sm" rows="2"
+                                    placeholder="e.g. Landing page, Figma mockup, source code..."></textarea>
                             </div>
                             <div class="form-group">
                                 <label for="clm-edit-notes">Notes</label>
-                                <textarea id="clm-edit-notes" class="fin-input clm-textarea" rows="4"
+                                <textarea id="clm-edit-notes" class="fin-input clm-textarea" rows="3"
                                     placeholder="Anything worth remembering about this client..."></textarea>
                             </div>
                             <div class="pm-modal-footer">

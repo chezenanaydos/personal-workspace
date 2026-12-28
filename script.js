@@ -4162,12 +4162,19 @@ document.addEventListener('DOMContentLoaded', () => {
     /* =========================================================
        CLIENT MANAGER PAGE
        ========================================================= */
+    const clmAddToggleBtn   = document.getElementById('clm-add-toggle-btn');
+    const clmAddDropdown    = document.getElementById('clm-add-dropdown');
+    const clmAddCancelBtn   = document.getElementById('clm-add-cancel-btn');
+    const clmEmptyAddBtn    = document.getElementById('clm-empty-add-btn');
     const clmAddForm        = document.getElementById('clm-add-form');
     const clmAddName        = document.getElementById('clm-add-name');
     const clmAddCompany     = document.getElementById('clm-add-company');
     const clmAddEmail       = document.getElementById('clm-add-email');
     const clmAddPhone       = document.getElementById('clm-add-phone');
     const clmAddStatus      = document.getElementById('clm-add-status');
+    const clmAddDue         = document.getElementById('clm-add-due');
+    const clmAddRequest     = document.getElementById('clm-add-request');
+    const clmAddDeliv       = document.getElementById('clm-add-deliverables');
     const clmAddNotes       = document.getElementById('clm-add-notes');
     const clmListEl         = document.getElementById('clm-list');
     const clmEmptyEl        = document.getElementById('clm-empty');
@@ -4191,6 +4198,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const clmEditEmail      = document.getElementById('clm-edit-email');
     const clmEditPhone      = document.getElementById('clm-edit-phone');
     const clmEditStatus     = document.getElementById('clm-edit-status');
+    const clmEditDue        = document.getElementById('clm-edit-due');
+    const clmEditRequest    = document.getElementById('clm-edit-request');
+    const clmEditDeliv      = document.getElementById('clm-edit-deliverables');
     const clmEditNotes      = document.getElementById('clm-edit-notes');
     const clmModalCloseBtn  = document.getElementById('clm-modal-close-btn');
     const clmModalCancelBtn = document.getElementById('clm-modal-cancel-btn');
@@ -4223,6 +4233,46 @@ document.addEventListener('DOMContentLoaded', () => {
             return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
         };
 
+        const setAddDropdownOpen = (isOpen) => {
+            if (!clmAddDropdown) return;
+            clmAddDropdown.style.display = isOpen ? 'block' : 'none';
+            if (clmAddToggleBtn) {
+                clmAddToggleBtn.classList.toggle('is-open', isOpen);
+                clmAddToggleBtn.setAttribute('aria-expanded', String(isOpen));
+            }
+            if (isOpen && clmAddName) {
+                window.setTimeout(() => clmAddName.focus(), 40);
+            }
+        };
+
+        if (clmAddToggleBtn) {
+            clmAddToggleBtn.addEventListener('click', () => {
+                const currentlyOpen = clmAddDropdown && clmAddDropdown.style.display !== 'none';
+                setAddDropdownOpen(!currentlyOpen);
+            });
+        }
+        if (clmAddCancelBtn) {
+            clmAddCancelBtn.addEventListener('click', () => setAddDropdownOpen(false));
+        }
+        if (clmEmptyAddBtn) {
+            clmEmptyAddBtn.addEventListener('click', () => setAddDropdownOpen(true));
+        }
+
+        const formatDueDate = (ymd) => {
+            if (!ymd) return null;
+            const parts = String(ymd).split('-').map(Number);
+            if (parts.length !== 3 || parts.some(isNaN)) return { text: ymd, state: '' };
+            const due = new Date(parts[0], parts[1] - 1, parts[2]);
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const diffDays = Math.round((due - today) / 86400000);
+            const text = due.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+            let state = '';
+            if (diffDays < 0) state = 'is-overdue';
+            else if (diffDays <= 3) state = 'is-soon';
+            return { text, state };
+        };
+
         const openClientModal = (id) => {
             const client = clients.find(c => c.id === id);
             if (!client || !clmModal) return;
@@ -4232,6 +4282,9 @@ document.addEventListener('DOMContentLoaded', () => {
             clmEditEmail.value = client.email || '';
             clmEditPhone.value = client.phone || '';
             clmEditStatus.value = normalizeStatus(client.status);
+            if (clmEditDue) clmEditDue.value = client.dueDate || '';
+            if (clmEditRequest) clmEditRequest.value = client.request || '';
+            if (clmEditDeliv) clmEditDeliv.value = client.deliverables || '';
             clmEditNotes.value = client.notes || '';
             clmModal.style.display = 'flex';
             window.setTimeout(() => clmEditName.focus(), 0);
@@ -4285,8 +4338,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const filtered = clients.filter(client => {
                 if (clmStatusFilter !== 'All' && client.status !== clmStatusFilter) return false;
                 if (!query) return true;
-                const haystack = [client.name, client.company, client.email, client.phone, client.notes]
-                    .filter(Boolean).join(' ').toLowerCase();
+                const haystack = [
+                    client.name, client.company, client.email, client.phone,
+                    client.request, client.dueDate, client.deliverables, client.notes
+                ].filter(Boolean).join(' ').toLowerCase();
                 return haystack.includes(query);
             });
 
@@ -4325,6 +4380,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 top.appendChild(nameEl);
                 top.appendChild(badge);
 
+                const dueInfo = formatDueDate(client.dueDate);
+                if (dueInfo) {
+                    const dueBadge = document.createElement('span');
+                    const urgency = status === 'Past Client' ? '' : dueInfo.state;
+                    dueBadge.className = 'clm-due-badge' + (urgency ? ' ' + urgency : '');
+                    const calIcon = document.createElement('i');
+                    calIcon.className = 'bx bx-calendar';
+                    dueBadge.appendChild(calIcon);
+                    dueBadge.appendChild(document.createTextNode('Due ' + dueInfo.text));
+                    top.appendChild(dueBadge);
+                }
+
                 const companyEl = document.createElement('span');
                 companyEl.className = 'clm-company' + (client.company ? '' : ' is-empty');
                 companyEl.textContent = (client.company || '').trim() || 'No company';
@@ -4333,6 +4400,29 @@ document.addEventListener('DOMContentLoaded', () => {
                 main.appendChild(companyEl);
                 const contactEl = buildContactLine(client);
                 if (contactEl) main.appendChild(contactEl);
+
+                const reqText = String(client.request || '').trim();
+                const delivText = String(client.deliverables || '').trim();
+                if (reqText || delivText) {
+                    const detailsWrap = document.createElement('span');
+                    detailsWrap.className = 'clm-details-line';
+                    const appendDetail = (label, val) => {
+                        if (!val) return;
+                        const row = document.createElement('span');
+                        row.className = 'clm-detail-row';
+                        const lbl = document.createElement('span');
+                        lbl.className = 'clm-detail-label';
+                        lbl.textContent = label + ':';
+                        const txt = document.createElement('span');
+                        txt.textContent = val;
+                        row.appendChild(lbl);
+                        row.appendChild(txt);
+                        detailsWrap.appendChild(row);
+                    };
+                    appendDetail('Request', reqText);
+                    appendDetail('Deliverables', delivText);
+                    main.appendChild(detailsWrap);
+                }
 
                 const actions = document.createElement('span');
                 actions.className = 'clm-actions';
@@ -4384,8 +4474,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (clmEmptyTextEl) {
                     clmEmptyTextEl.textContent = hasFilters
                         ? 'No clients match your current search or status filter. Try adjusting them.'
-                        : 'Add your first client on the left to start building your list.';
+                        : 'Click Add Client above to add your first client.';
                 }
+                if (clmEmptyAddBtn) clmEmptyAddBtn.style.display = hasFilters ? 'none' : 'inline-flex';
                 if (clmEmptyBtn) clmEmptyBtn.style.display = hasFilters ? 'inline-flex' : 'none';
             }
         };
@@ -4406,6 +4497,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 email: (clmAddEmail.value || '').trim(),
                 phone: (clmAddPhone.value || '').trim(),
                 status: normalizeStatus(clmAddStatus.value),
+                dueDate: clmAddDue ? (clmAddDue.value || '').trim() : '',
+                request: clmAddRequest ? (clmAddRequest.value || '').trim() : '',
+                deliverables: clmAddDeliv ? (clmAddDeliv.value || '').trim() : '',
                 notes: (clmAddNotes.value || '').trim(),
                 createdAt: now,
                 updatedAt: now
@@ -4415,7 +4509,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderClients();
             clmAddForm.reset();
             clmAddStatus.value = 'Lead';
-            clmAddName.focus();
+            setAddDropdownOpen(false);
         });
 
         if (clmSearchInput) {
@@ -4472,6 +4566,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 client.email = (clmEditEmail.value || '').trim();
                 client.phone = (clmEditPhone.value || '').trim();
                 client.status = normalizeStatus(clmEditStatus.value);
+                client.dueDate = clmEditDue ? (clmEditDue.value || '').trim() : '';
+                client.request = clmEditRequest ? (clmEditRequest.value || '').trim() : '';
+                client.deliverables = clmEditDeliv ? (clmEditDeliv.value || '').trim() : '';
                 client.notes = (clmEditNotes.value || '').trim();
                 client.updatedAt = new Date().toISOString();
 
