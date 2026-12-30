@@ -3318,10 +3318,6 @@ a.nav-logo {
     padding-bottom: 1.5rem;
 }
 
-.db-today-card {
-    grid-row: span 2;
-}
-
 .db-finance-card {
     grid-column: 1 / -1;
 }
@@ -3418,7 +3414,6 @@ a.nav-logo {
     }
 
     .db-today-card {
-        grid-row: auto;
         grid-column: 1 / -1;
     }
 }

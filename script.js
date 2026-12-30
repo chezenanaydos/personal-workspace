@@ -5468,18 +5468,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 };
             }), 'No time blocks yet. Add some in Day Planner.', 12));
 
-            dbSet('db-priorities', dbList(
-                (dayPlanner.big3 || []).filter(p => p.text && p.text.trim())
-                    .map(p => ({ text: p.text, cls: p.done ? 'is-done' : '' })),
-                'No priorities set for today.'));
-
             dbSet('db-kanban', dbList(
                 dayPlanner.kanban.filter(c => c.column === 'doing').map(c => ({ text: c.text })),
                 `Nothing in progress. ${dayPlanner.kanban.filter(c => c.column === 'todo').length} waiting in To Do.`));
-
-            dbSet('db-projects', dbList(
-                dbArray('zen_projects_data').filter(p => p.status === 'In Progress').map(p => ({ text: p.title })),
-                'No projects in progress.'));
 
             // Client deadlines, soonest first
             const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
