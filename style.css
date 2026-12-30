@@ -1,3 +1,4 @@
+/* Zen Space. Copyright (c) 2026 Chezen Anaydos. All rights reserved. See LICENSE. */
 /* ==========================================================================
    PERSONAL WORKSPACE - CUSTOMIZABLE CSS TEMPLATE
    ==========================================================================
@@ -333,13 +334,15 @@ body:not(.sidebar-collapsed) .sidebar-brand-wrapper {
     background-color: transparent;
 }
 
-.nav-logo i {
-    font-size: 1.9rem;
+.nav-logo-mark {
+    width: 1.9rem;
+    height: 1.9rem;
+    flex-shrink: 0;
     color: var(--color-text-main);
     transition: color var(--transition-fast), transform var(--transition-fast);
 }
 
-.nav-logo:hover i {
+.nav-logo:hover .nav-logo-mark {
     color: var(--color-primary);
     transform: rotate(6deg);
 }

@@ -1,3 +1,4 @@
+/* Zen Space. Copyright (c) 2026 Chezen Anaydos. All rights reserved. See LICENSE. */
 /**
  * Zen Space — script.js
  * 1. Sidebar Toggle (brand/icon swap)
@@ -4006,21 +4007,22 @@ document.addEventListener('DOMContentLoaded', () => {
             'fast','verb','sing','listen','six','table','travel','less','morning','ten','simple','several','vowel','toward'
         ];
 
+        // Written for this project, so no outside quotes need permission or credit
         const TT_QUOTES = {
             short: [
-                'Simplicity is the ultimate sophistication. Clean code reads like well-written prose.',
-                'Focus on being productive instead of busy. Small steps every day build lasting momentum.',
-                'The secret of getting ahead is getting started. Break complex tasks into small manageable parts.',
-                'Do not wait for inspiration to strike. Start typing, keep moving, and clarity will follow.'
+                'Put the kettle on, open a blank page, and give the first ten minutes to the task you keep avoiding.',
+                'A tidy desk will not finish the project, but it does make the next step much easier to find.',
+                'Write the messy version today. Tomorrow you will have something real to fix instead of an empty screen.',
+                'Close the extra tabs, pick one small job, and stay with it until the kitchen timer rings.'
             ],
             medium: [
-                'Programs must be written for people to read, and only incidentally for machines to execute. Take care with names, structure, and simplicity.',
-                'Success is the sum of small efforts, repeated day in and day out. Consistency beats intensity whenever you are learning a difficult craft.',
-                'First, solve the problem. Then, write the code. Rushing straight to implementation without thinking clearly almost always slows you down later.'
+                'The best time to name a file properly is the moment you create it. Three weeks from now, nobody will remember what the second final version was meant to be.',
+                'Every evening she wrote down one thing that went well and one thing to try again. By the end of the month, the notebook had quietly become a map of her progress.',
+                'When a bug makes no sense, go for a short walk. The code will be exactly the same when you return, but you will be reading it with a different pair of eyes.'
             ],
             long: [
-                'We are what we repeatedly do. Excellence, then, is not an act, but a habit. When you practice carefully without rushing past mistakes, speed naturally follows accuracy and confidence grows.',
-                'Good design is as little design as possible. Less, but better, because it concentrates on the essential aspects, and the products are not burdened with non-essentials. Back to purity, back to simplicity.'
+                'The rain started just as the last jeepney pulled away, so he stayed under the bakery roof and planned his week on the back of a receipt. Monday was for rest, Tuesday was for repairs, and the remaining days could sort themselves out over fresh bread.',
+                'Learning to type quickly is mostly learning to stay calm. Keep your shoulders loose, let your eyes move one word ahead of your fingers, and slow down when the mistakes begin to pile up. Speed arrives later, usually on a day when you forget to look for it.'
             ]
         };
 

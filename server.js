@@ -1,3 +1,4 @@
+/* Zen Space. Copyright (c) 2026 Chezen Anaydos. All rights reserved. See LICENSE. */
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
