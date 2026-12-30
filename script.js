@@ -38,7 +38,8 @@ document.addEventListener('DOMContentLoaded', () => {
         'zen_typing_history',
         'zen_finance_entries',
         'zen_links_data',
-        'zen_clients_data'
+        'zen_clients_data',
+        'zen_diary_entries'
     ];
 
     function safeGet(key, fallback = null) {
@@ -164,11 +165,16 @@ document.addEventListener('DOMContentLoaded', () => {
         if (pageTitleEl && matchingLink) {
             const labelSpan = matchingLink.querySelector('span');
             if (labelSpan) pageTitleEl.textContent = labelSpan.textContent.trim();
+        } else if (pageTitleEl && targetSec.dataset.title) {
+            pageTitleEl.textContent = targetSec.dataset.title;
         }
 
         if (savePreference) safeSet('zen_active_section', targetSec.id);
         if (targetSec.id === 'typing-test') {
             window.dispatchEvent(new CustomEvent('zen:typing-test-shown'));
+        }
+        if (targetSec.id === 'dashboard') {
+            window.dispatchEvent(new CustomEvent('zen:dashboard-shown'));
         }
         return true;
     }
@@ -693,10 +699,7 @@ document.addEventListener('DOMContentLoaded', () => {
     /* =========================================================
        4. DAY PLANNER — Daily Intentions, Time Blocks, Habits & Scratchpad
        ========================================================= */
-    const dpGreetingIcon  = document.getElementById('dp-greeting-icon');
-    const dpGreeting      = document.getElementById('dp-greeting');
     const dpDateDisplay   = document.getElementById('dp-date-display');
-    const dpTemplateBtn   = document.getElementById('dp-template-btn');
     const dpResetBtn      = document.getElementById('dp-reset-btn');
     const dpProgressText  = document.getElementById('dp-progress-text');
     const dpProgressFill  = document.getElementById('dp-progress-fill');
@@ -1410,24 +1413,9 @@ document.addEventListener('DOMContentLoaded', () => {
         dpQuickTimeTrig.addEventListener('click', () => openWheelPicker({ mode: 'quick' }));
     }
 
-    // Dynamic greeting & date
+    // Current date
     function updateDayPlannerHeader() {
         const now = new Date();
-        const hour = now.getHours();
-
-        if (dpGreeting && dpGreetingIcon) {
-            if (hour >= 5 && hour < 12) {
-                dpGreetingIcon.textContent = '☀️';
-                dpGreeting.textContent = "Good morning! Let's build your day.";
-            } else if (hour >= 12 && hour < 17) {
-                dpGreetingIcon.textContent = '🌤️';
-                dpGreeting.textContent = 'Good afternoon! Keep up the momentum.';
-            } else {
-                dpGreetingIcon.textContent = '🌙';
-                dpGreeting.textContent = 'Good evening! Wind down & review your wins.';
-            }
-        }
-
         if (dpDateDisplay) {
             const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
             dpDateDisplay.textContent = now.toLocaleDateString(undefined, options);
@@ -1825,24 +1813,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // "Sample Template"
-    if (dpTemplateBtn) {
-        dpTemplateBtn.addEventListener('click', () => {
-            if (confirm("Load the sample productive day schedule into this template?")) {
-                dayPlanner.blocks = JSON.parse(JSON.stringify(DEFAULT_DAY_TEMPLATE.blocks));
-                dayPlanner.big3 = JSON.parse(JSON.stringify(DEFAULT_DAY_TEMPLATE.big3));
-                dayPlanner.habits = JSON.parse(JSON.stringify(DEFAULT_DAY_TEMPLATE.habits));
-                hideTimeAdjustPrompt();
-                hideTimeUndoPrompt();
-                saveDayPlanner();
-                renderTemplateTabs();
-                renderTimeBlocks();
-                renderBig3();
-                renderHabits();
-            }
-        });
-    }
-
     // Initialize Day Planner
     updateDayPlannerHeader();
     renderTemplateTabs();
@@ -2122,144 +2092,214 @@ document.addEventListener('DOMContentLoaded', () => {
     renderSchedule();
 
     /* =========================================================
-       6. QUICK TASKS CHECKLIST
+       6. KANBAN BOARD
        ========================================================= */
-    const quickTaskList   = document.getElementById('quick-task-list');
-    const quickTaskCompletedList = document.getElementById('quick-task-completed-list');
-    const quickTaskAddBtn = document.getElementById('quick-task-add-btn');
+    const kanbanEl = document.getElementById('ws-kanban');
 
-    const savedQuickRaw = safeGet('ws-quick-tasks', null);
-    let quickTasks = [];
-    if (savedQuickRaw === null) {
-        quickTasks = [
-            { id: 1, text: 'Brainstorm creative ideas', done: false },
-            { id: 2, text: 'Review schedule for tomorrow', done: true }
-        ];
-        safeSetJSON('ws-quick-tasks', quickTasks);
-    } else {
-        try {
-            const parsed = JSON.parse(savedQuickRaw);
-            quickTasks = Array.isArray(parsed) ? parsed : [];
-        } catch(e) {
-            quickTasks = [];
+    // Kanban Board (saved with the rest of the planner data, so backups include it)
+    const KANBAN_COLUMNS = [
+        { id: 'todo',  name: 'To Do' },
+        { id: 'doing', name: 'In Progress' },
+        { id: 'done',  name: 'Done' }
+    ];
+    const KANBAN_DRAG_TYPE = 'application/x-zen-kanban-card';
+
+    if (!Array.isArray(dayPlanner.kanban)) dayPlanner.kanban = [];
+
+    // One-time import: tasks from the old Tasks list become cards. The old list stays in storage.
+    if (!dayPlanner.kanbanTasksImported) {
+        const oldTasks = safeGetJSON('ws-quick-tasks', []);
+        if (Array.isArray(oldTasks)) {
+            oldTasks.forEach((task, i) => {
+                const text = String((task && task.text) || '').trim();
+                if (text) dayPlanner.kanban.push({ id: 'k_task_' + i, text, column: task.done ? 'done' : 'todo' });
+            });
         }
+        dayPlanner.kanbanTasksImported = true;
+        saveDayPlanner();
     }
 
-    quickTasks.sort((a, b) => Number(Boolean(a.done)) - Number(Boolean(b.done)));
+    let kanbanDraggedId = null;
+    let kanbanAddingTo = null;
+    let kanbanEditingId = null;
+    let commitKanbanInput = null;
 
-    function saveQuickTasks() {
-        safeSetJSON('ws-quick-tasks', quickTasks);
+    // Move a card into a column, before another card or at the end
+    function moveKanbanCard(id, columnId, beforeId = null) {
+        if (id === beforeId) return;
+        if (commitKanbanInput) commitKanbanInput();
+        const card = dayPlanner.kanban.find(c => c.id === id);
+        if (!card) return;
+        const rest = dayPlanner.kanban.filter(c => c.id !== id);
+        const index = beforeId ? rest.findIndex(c => c.id === beforeId) : -1;
+        card.column = columnId;
+        rest.splice(index === -1 ? rest.length : index, 0, card);
+        dayPlanner.kanban = rest;
+        saveDayPlanner();
+        renderKanban();
     }
 
-    if (savedQuickRaw !== null) saveQuickTasks();
-
-    function renderQuickTasks() {
-        if (!quickTaskList || !quickTaskCompletedList) return;
-        quickTaskList.innerHTML = '';
-        quickTaskCompletedList.innerHTML = '';
-        if (quickTasks.length === 0) {
-            const li = document.createElement('li');
-            li.style.cssText = 'text-align: center; color: var(--color-text-dim); padding: 2rem 1rem; font-size: var(--font-size-sm);';
-            li.textContent = 'No tasks yet. Click + to add one!';
-            quickTaskList.appendChild(li);
-        }
-
-        const addTaskRow = (task, targetList) => {
-            const li = document.createElement('li');
-            li.className = 'ws-quick-item' + (task.done ? ' done' : '');
-            li.dataset.taskId = String(task.id);
-
-            li.innerHTML = `
-                <span class="ws-drag-handle" title="Hold to drag and reorder">${DRAG_HANDLE_SVG}</span>
-                <input type="checkbox" class="ws-quick-check" ${task.done ? 'checked' : ''} aria-label="Mark task done">
-                <input type="text" class="ws-quick-input" value="${esc(task.text)}" placeholder="Type a task..." aria-label="Task item text">
-                <button class="ws-quick-del" title="Delete task" aria-label="Delete task"><i class="bx bx-x"></i></button>
-            `;
-
-            const check = li.querySelector('.ws-quick-check');
-            const input = li.querySelector('.ws-quick-input');
-            const del   = li.querySelector('.ws-quick-del');
-
-            check.addEventListener('change', () => {
-                task.done = check.checked;
-                quickTasks.sort((a, b) => Number(Boolean(a.done)) - Number(Boolean(b.done)));
-                saveQuickTasks();
-                renderQuickTasks();
-                const movedTask = Array.from(document.querySelectorAll('.ws-quick-item'))
-                    .find(row => row.dataset.taskId === String(task.id));
-                movedTask?.querySelector('.ws-quick-check')?.focus();
-            });
-
-            input.addEventListener('input', () => {
-                task.text = input.value;
-                saveQuickTasks();
-            });
-
-            input.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    if (quickTaskAddBtn) quickTaskAddBtn.click();
-                }
-            });
-
-            del.addEventListener('click', () => {
-                const taskIndex = quickTasks.indexOf(task);
-                if (taskIndex !== -1) quickTasks.splice(taskIndex, 1);
-                saveQuickTasks();
-                renderQuickTasks();
-            });
-
-            targetList.appendChild(li);
-        };
-
-        const openTasks = quickTasks.filter(task => !task.done);
-        const completedTasks = quickTasks.filter(task => task.done);
-        openTasks.forEach(task => addTaskRow(task, quickTaskList));
-        completedTasks.forEach(task => addTaskRow(task, quickTaskCompletedList));
+    function getKanbanDropTarget(columnEl, y) {
+        return Array.from(columnEl.querySelectorAll('.ws-kanban-item:not(.is-dragging)')).find(el => {
+            const box = el.getBoundingClientRect();
+            return y < box.top + box.height / 2;
+        }) || null;
     }
 
-    if (quickTaskAddBtn) {
-        quickTaskAddBtn.addEventListener('click', () => {
-            const newTask = {
-                id: Date.now(),
-                text: '',
-                done: false
-            };
-            const firstCompletedIndex = quickTasks.findIndex(task => task.done);
-            quickTasks.splice(firstCompletedIndex === -1 ? quickTasks.length : firstCompletedIndex, 0, newTask);
-            saveQuickTasks();
-            renderQuickTasks();
-            const newTaskRow = Array.from(document.querySelectorAll('.ws-quick-item'))
-                .find(row => row.dataset.taskId === String(newTask.id));
-            newTaskRow?.querySelector('.ws-quick-input')?.focus();
+    function clearKanbanDropMarks() {
+        kanbanEl.querySelectorAll('.is-drop-target, .is-drop-before').forEach(el => {
+            el.classList.remove('is-drop-target', 'is-drop-before');
         });
     }
 
-    function reorderQuickTaskGroup(isDone, fromIndex, toIndex) {
-        const group = quickTasks.filter(task => Boolean(task.done) === isDone);
-        const [moved] = group.splice(fromIndex, 1);
-        group.splice(toIndex, 0, moved);
-        const otherGroup = quickTasks.filter(task => Boolean(task.done) !== isDone);
-        quickTasks = isDone ? [...otherGroup, ...group] : [...group, ...otherGroup];
-        saveQuickTasks();
-        renderQuickTasks();
+    function renderKanban() {
+        if (!kanbanEl) return;
+
+        kanbanEl.innerHTML = KANBAN_COLUMNS.map((col, colIdx) => {
+            const cards = dayPlanner.kanban.filter(c => c.column === col.id);
+            const prev = KANBAN_COLUMNS[colIdx - 1];
+            const next = KANBAN_COLUMNS[colIdx + 1];
+            return `
+            <div class="ws-kanban-col" data-column="${col.id}">
+                <div class="ws-kanban-col-head">
+                    <span class="ws-kanban-dot"></span>
+                    <span>${col.name}</span>
+                    <span class="ws-kanban-count">${cards.length}</span>
+                </div>
+                <div class="ws-kanban-items">
+                    ${cards.map(card => card.id === kanbanEditingId ? `
+                    <input type="text" class="ws-kanban-input" data-edit value="${esc(card.text)}" maxlength="200" aria-label="Edit card">` : `
+                    <div class="ws-kanban-item" draggable="true" data-id="${esc(card.id)}">
+                        <button type="button" class="ws-kanban-text" data-action="edit" title="Click to edit">${esc(card.text)}</button>
+                        <span class="ws-kanban-actions">
+                            ${prev ? `<button type="button" data-action="move" data-to="${prev.id}" title="Move to ${prev.name}" aria-label="Move to ${prev.name}"><i class="bx bx-chevron-left"></i></button>` : ''}
+                            ${next ? `<button type="button" data-action="move" data-to="${next.id}" title="Move to ${next.name}" aria-label="Move to ${next.name}"><i class="bx bx-chevron-right"></i></button>` : ''}
+                            <button type="button" data-action="delete" title="Delete card" aria-label="Delete card"><i class="bx bx-x"></i></button>
+                        </span>
+                    </div>`).join('')}
+                </div>
+                ${kanbanAddingTo === col.id
+                    ? `<input type="text" class="ws-kanban-input" data-add placeholder="Type and press Enter..." maxlength="200" aria-label="New card in ${col.name}">`
+                    : `<button type="button" class="ws-kanban-add" data-action="add"><i class="bx bx-plus"></i> Add card</button>`}
+            </div>`;
+        }).join('');
+
+        const input = kanbanEl.querySelector('.ws-kanban-input');
+        if (!input) return;
+        const isEdit = input.hasAttribute('data-edit');
+        let finished = false;
+
+        const finish = (save, addAnother = false) => {
+            if (finished) return;
+            finished = true;
+            commitKanbanInput = null;
+            const text = input.value.trim();
+            if (save && text) {
+                if (isEdit) {
+                    const card = dayPlanner.kanban.find(c => c.id === kanbanEditingId);
+                    if (card) card.text = text;
+                } else {
+                    dayPlanner.kanban.push({ id: 'k_' + Date.now(), text, column: kanbanAddingTo });
+                }
+                saveDayPlanner();
+            }
+            kanbanEditingId = null;
+            if (!(addAnother && text)) kanbanAddingTo = null;
+            renderKanban();
+        };
+
+        commitKanbanInput = () => finish(true);
+
+        input.addEventListener('keydown', (e) => {
+            if (e.isComposing) return;
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                finish(true, !isEdit);
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                finish(false);
+            }
+        });
+        // Hold the redraw while a card is being pressed or dragged, or that action would be lost
+        const finishWhenIdle = () => {
+            if (kanbanDraggedId || kanbanEl.matches(':active')) window.setTimeout(finishWhenIdle, 100);
+            else finish(true);
+        };
+        input.addEventListener('blur', () => window.setTimeout(finishWhenIdle, 100));
+        input.focus();
+        if (isEdit) input.select();
     }
 
-    initSmoothDrag({
-        container: quickTaskList,
-        itemSelector: '.ws-quick-item',
-        handleSelector: '.ws-drag-handle',
-        onReorder: (fromIndex, toIndex) => reorderQuickTaskGroup(false, fromIndex, toIndex)
-    });
+    if (kanbanEl) {
+        kanbanEl.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-action]');
+            if (!btn) return;
+            const action = btn.dataset.action;
+            const columnId = btn.closest('.ws-kanban-col').dataset.column;
+            const itemEl = btn.closest('.ws-kanban-item');
+            const id = itemEl ? itemEl.dataset.id : null;
 
-    initSmoothDrag({
-        container: quickTaskCompletedList,
-        itemSelector: '.ws-quick-item',
-        handleSelector: '.ws-drag-handle',
-        onReorder: (fromIndex, toIndex) => reorderQuickTaskGroup(true, fromIndex, toIndex)
-    });
+            // Keep text that is still being typed in another card
+            if (commitKanbanInput) commitKanbanInput();
 
-    renderQuickTasks();
+            if (action === 'add') {
+                kanbanAddingTo = columnId;
+            } else if (action === 'edit') {
+                kanbanEditingId = id;
+            } else if (action === 'move') {
+                moveKanbanCard(id, btn.dataset.to);
+                return;
+            } else if (action === 'delete') {
+                dayPlanner.kanban = dayPlanner.kanban.filter(c => c.id !== id);
+                saveDayPlanner();
+            }
+            renderKanban();
+        });
+
+        kanbanEl.addEventListener('dragstart', (e) => {
+            const itemEl = e.target.closest && e.target.closest('.ws-kanban-item');
+            if (!itemEl) return;
+            kanbanDraggedId = itemEl.dataset.id;
+            itemEl.classList.add('is-dragging');
+            // Custom type: timeline blocks only accept plain text, so cards cannot overwrite them
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData(KANBAN_DRAG_TYPE, kanbanDraggedId);
+        });
+
+        kanbanEl.addEventListener('dragover', (e) => {
+            const columnEl = e.target.closest('.ws-kanban-col');
+            if (!kanbanDraggedId) return;
+            clearKanbanDropMarks();
+            if (!columnEl) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            columnEl.classList.add('is-drop-target');
+            const before = getKanbanDropTarget(columnEl, e.clientY);
+            if (before) before.classList.add('is-drop-before');
+        });
+
+        kanbanEl.addEventListener('dragleave', (e) => {
+            if (!kanbanEl.contains(e.relatedTarget)) clearKanbanDropMarks();
+        });
+
+        kanbanEl.addEventListener('drop', (e) => {
+            const columnEl = e.target.closest('.ws-kanban-col');
+            if (!kanbanDraggedId || !columnEl) return;
+            e.preventDefault();
+            const before = getKanbanDropTarget(columnEl, e.clientY);
+            const id = kanbanDraggedId;
+            kanbanDraggedId = null;
+            moveKanbanCard(id, columnEl.dataset.column, before ? before.dataset.id : null);
+        });
+
+        kanbanEl.addEventListener('dragend', () => {
+            kanbanDraggedId = null;
+            clearKanbanDropMarks();
+            kanbanEl.querySelectorAll('.is-dragging').forEach(el => el.classList.remove('is-dragging'));
+        });
+    }
+
+    renderKanban();
 
     /* =========================================================
        7. LIVE PHILIPPINE TIME CLOCK (GMT+8) + 12h/24h TOGGLE
@@ -5386,6 +5426,258 @@ document.addEventListener('DOMContentLoaded', () => {
         renderClients();
     }
 
+    /* =========================================================
+       DASHBOARD (read-only summary of the other pages)
+       ========================================================= */
+    const dashboardEl = document.getElementById('dashboard');
+
+    if (dashboardEl) {
+        const DB_MAX_ROWS = 5;
+        const dbSet = (id, html) => { document.getElementById(id).innerHTML = html; };
+        const dbEmpty = (text) => `<p class="db-empty">${text}</p>`;
+        const dbArray = (key) => {
+            const value = safeGetJSON(key, []);
+            return Array.isArray(value) ? value.filter(Boolean) : [];
+        };
+        // Rows are { text, note, cls }; long lists end with a "+ N more" line
+        const dbList = (rows, emptyText, max = DB_MAX_ROWS) => {
+            if (!rows.length) return dbEmpty(emptyText);
+            const more = rows.length - max;
+            return '<ul class="db-list">' + rows.slice(0, max).map(row => `
+                <li class="${row.cls || ''}">
+                    <span class="db-text">${esc(row.text)}</span>
+                    ${row.note ? `<span class="db-note">${esc(row.note)}</span>` : ''}
+                </li>`).join('') + '</ul>' + (more > 0 ? `<p class="db-empty">+ ${more} more</p>` : '');
+        };
+
+        const renderDashboard = () => {
+            const now = new Date();
+            document.getElementById('db-date').textContent =
+                now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+
+            // Today's plan, with the current time block marked
+            const minutes = now.getHours() * 60 + now.getMinutes();
+            const ranges = resolveTimelineRanges(dayPlanner.blocks);
+            dbSet('db-today', dbList(dayPlanner.blocks.map((block, i) => {
+                const range = ranges[i];
+                const isNow = range && minutes >= range.startAbs && minutes < range.endAbs;
+                return {
+                    text: block.task || 'Untitled block',
+                    note: block.time,
+                    cls: (block.done ? 'is-done' : '') + (isNow ? ' is-now' : '')
+                };
+            }), 'No time blocks yet. Add some in Day Planner.', 12));
+
+            dbSet('db-priorities', dbList(
+                (dayPlanner.big3 || []).filter(p => p.text && p.text.trim())
+                    .map(p => ({ text: p.text, cls: p.done ? 'is-done' : '' })),
+                'No priorities set for today.'));
+
+            dbSet('db-kanban', dbList(
+                dayPlanner.kanban.filter(c => c.column === 'doing').map(c => ({ text: c.text })),
+                `Nothing in progress. ${dayPlanner.kanban.filter(c => c.column === 'todo').length} waiting in To Do.`));
+
+            dbSet('db-projects', dbList(
+                dbArray('zen_projects_data').filter(p => p.status === 'In Progress').map(p => ({ text: p.title })),
+                'No projects in progress.'));
+
+            // Client deadlines, soonest first
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            dbSet('db-clients', dbList(
+                dbArray('zen_clients_data')
+                    .filter(c => /^\d{4}-\d{2}-\d{2}$/.test(c.dueDate || '') && c.status !== 'Past Client')
+                    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+                    .map(c => {
+                        const [y, m, d] = c.dueDate.split('-').map(Number);
+                        const due = new Date(y, m - 1, d);
+                        const days = Math.round((due - today) / 86400000);
+                        const date = due.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+                        return {
+                            text: c.name,
+                            note: days < 0 ? `${date}, overdue` : days === 0 ? 'Today' : date,
+                            cls: days < 0 ? 'is-overdue' : ''
+                        };
+                    }),
+                'No client deadlines.'));
+
+            // Money for the current month
+            const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const sum = { income: 0, expense: 0 };
+            dbArray('zen_finance_entries').filter(e => String(e.date || '').startsWith(month)).forEach(e => {
+                sum[e.type === 'income' ? 'income' : 'expense'] += Number(e.amount) || 0;
+            });
+            const money = (n) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            dbSet('db-finance', `
+                <dl class="db-money">
+                    <div><dt>Income</dt><dd>${money(sum.income)}</dd></div>
+                    <div><dt>Expenses</dt><dd>${money(sum.expense)}</dd></div>
+                    <div><dt>Balance</dt><dd>${money(sum.income - sum.expense)}</dd></div>
+                </dl>`);
+        };
+
+        [document.getElementById('nav-logo'), ...dashboardEl.querySelectorAll('.db-link')].forEach(link => {
+            if (!link) return;
+            link.addEventListener('click', (e) => {
+                if (activateSection(link.getAttribute('href').substring(1), true)) e.preventDefault();
+            });
+        });
+        window.addEventListener('zen:dashboard-shown', renderDashboard);
+        renderDashboard();
+    }
+
+    /* =========================================================
+       DIARIES (ideas and stories notebook)
+       ========================================================= */
+    const dryBody = document.getElementById('dry-body');
+
+    if (dryBody) {
+        const DRY_KEY = 'zen_diary_entries';
+        const dryTitle     = document.getElementById('dry-title');
+        const dryType      = document.getElementById('dry-type');
+        const dryDate      = document.getElementById('dry-date');
+        const dryWords     = document.getElementById('dry-words');
+        const dryStatus    = document.getElementById('dry-status');
+        const dryList      = document.getElementById('dry-list');
+        const drySearch    = document.getElementById('dry-search');
+        const dryFilters   = document.getElementById('dry-filters');
+        const dryDeleteBtn = document.getElementById('dry-delete-btn');
+
+        // Entries are { id, title, body, type: 'idea' | 'story', created }, newest first
+        const savedEntries = safeGetJSON(DRY_KEY, []);
+        let entries = Array.isArray(savedEntries) ? savedEntries.filter(Boolean) : [];
+        // null means a blank page: it becomes an entry on the first keystroke
+        let current = entries[0] || null;
+        let filter = 'all';
+        let saveTimer = null;
+
+        const formatDate = (value, options) => new Date(value).toLocaleDateString(undefined, options);
+        const entryName = (entry) =>
+            (entry.title || '').trim() || (entry.body || '').trim().split('\n')[0].slice(0, 80) || 'Untitled';
+
+        const saveNow = () => {
+            if (saveTimer === null) return;
+            clearTimeout(saveTimer);
+            saveTimer = null;
+            dryStatus.textContent = safeSet(DRY_KEY, JSON.stringify(entries)) ? 'Saved' : 'Could not save';
+        };
+        const saveSoon = () => {
+            clearTimeout(saveTimer);
+            dryStatus.textContent = 'Saving...';
+            saveTimer = setTimeout(saveNow, 400);
+        };
+
+        const updateWords = () => {
+            const count = (dryBody.value.match(/\S+/g) || []).length;
+            dryWords.textContent = `${count.toLocaleString()} ${count === 1 ? 'word' : 'words'}`;
+        };
+
+        const renderList = () => {
+            const query = drySearch.value.trim().toLowerCase();
+            const shown = entries.filter(entry =>
+                (filter === 'all' || entry.type === filter) &&
+                `${entry.title || ''}\n${entry.body || ''}`.toLowerCase().includes(query));
+
+            dryFilters.querySelectorAll('button').forEach(btn => {
+                btn.setAttribute('aria-pressed', String(btn.dataset.filter === filter));
+            });
+            dryList.innerHTML = shown.map(entry => `
+                <li>
+                    <button type="button" class="dry-entry" data-id="${esc(entry.id)}"${entry === current ? ' aria-current="true"' : ''}>
+                        <span class="dry-entry-name">${esc(entryName(entry))}</span>
+                        <span class="dry-entry-meta">${entry.type === 'story' ? 'Story' : 'Idea'}, ${esc(formatDate(entry.created, { month: 'short', day: 'numeric', year: 'numeric' }))}</span>
+                    </button>
+                </li>`).join('') ||
+                `<li class="dry-empty">${entries.length ? 'No pages match.' : 'Your pages will be listed here.'}</li>`;
+        };
+
+        const showPage = (entry) => {
+            current = entry;
+            dryTitle.value = entry ? entry.title || '' : '';
+            dryBody.value = entry ? entry.body || '' : '';
+            dryType.value = entry ? (entry.type === 'story' ? 'story' : 'idea') : (filter === 'story' ? 'story' : 'idea');
+            dryDate.textContent = formatDate(entry ? entry.created : Date.now(),
+                { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+            dryDeleteBtn.disabled = !entry;
+            dryStatus.textContent = '';
+            dryBody.scrollTop = 0;
+            updateWords();
+            renderList();
+        };
+
+        const onWrite = () => {
+            if (!current) {
+                if (!dryTitle.value.trim() && !dryBody.value.trim()) return;
+                current = {
+                    id: 'diary-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                    type: dryType.value,
+                    created: Date.now()
+                };
+                entries.unshift(current);
+                dryDeleteBtn.disabled = false;
+            }
+            current.title = dryTitle.value;
+            current.body = dryBody.value;
+            updateWords();
+            renderList();
+            saveSoon();
+        };
+
+        dryTitle.addEventListener('input', onWrite);
+        dryBody.addEventListener('input', onWrite);
+        dryTitle.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' || e.isComposing) return;
+            e.preventDefault();
+            dryBody.focus();
+        });
+
+        dryType.addEventListener('change', () => {
+            if (!current) return;
+            current.type = dryType.value;
+            // Keep the open page visible in the list
+            if (filter !== 'all') filter = current.type;
+            renderList();
+            saveSoon();
+        });
+
+        document.getElementById('dry-new-btn').addEventListener('click', () => {
+            saveNow();
+            drySearch.value = '';
+            showPage(null);
+            dryBody.focus();
+        });
+
+        dryList.addEventListener('click', (e) => {
+            const btn = e.target.closest('.dry-entry');
+            if (!btn) return;
+            const entry = entries.find(item => item.id === btn.dataset.id);
+            if (!entry || entry === current) return;
+            saveNow();
+            showPage(entry);
+        });
+
+        dryDeleteBtn.addEventListener('click', () => {
+            if (!current || !window.confirm(`Delete "${entryName(current)}"? This cannot be undone.`)) return;
+            entries = entries.filter(entry => entry !== current);
+            saveSoon();
+            saveNow();
+            showPage(entries[0] || null);
+        });
+
+        drySearch.addEventListener('input', renderList);
+        dryFilters.addEventListener('click', (e) => {
+            const btn = e.target.closest('button');
+            if (!btn) return;
+            filter = btn.dataset.filter;
+            // A blank page follows the chosen filter
+            if (!current && filter !== 'all') dryType.value = filter;
+            renderList();
+        });
+
+        window.addEventListener('pagehide', saveNow);
+        window.addEventListener('beforeunload', saveNow);
+        showPage(current);
+    }
+
     // Flush any uncommitted edits when leaving or refreshing the page
     window.addEventListener('beforeunload', () => {
         if (notepadArea) {
@@ -5396,7 +5688,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
         saveScheduleTasks();
-        saveQuickTasks();
         saveDayPlanner();
     });
 

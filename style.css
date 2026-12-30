@@ -1095,26 +1095,18 @@ body.sidebar-collapsed .workspace-header::after {
     min-height: 500px;
 }
 
+#Workspace {
+    min-height: 640px;
+}
+
+/* Kanban across the top, Notes and Task Schedule side by side below */
 .ws-grid {
     display: grid;
-    grid-template-columns: 60% 40%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
     gap: 1.25rem;
     height: 100%;
-}
-
-.ws-left {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    height: 100%;
-    min-height: 0;
-}
-
-.ws-right {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    min-height: 0;
+    min-height: inherit;
 }
 
 /* Shared card base */
@@ -1233,10 +1225,9 @@ body.sidebar-collapsed .workspace-header::after {
     transition: border-color var(--transition-fast);
 }
 
-/* Notepad card — takes majority of left height (~62%) */
+/* Notepad card */
 .ws-notepad-card {
-    flex: 1;
-    min-height: 250px;
+    min-height: 0;
 }
 
 .ws-notepad-area {
@@ -1261,10 +1252,9 @@ body.sidebar-collapsed .workspace-header::after {
     font-style: italic;
 }
 
-/* Task Schedule Table Card — occupies full left column */
+/* Task Schedule Table Card */
 .ws-schedule-card {
-    flex: 0 0 38%;
-    min-height: 180px;
+    min-height: 0;
     display: flex;
     flex-direction: column;
 }
@@ -1353,11 +1343,11 @@ body.sidebar-collapsed .workspace-header::after {
 }
 
 .ws-schedule-table th.col-name {
-    width: 42%;
+    width: 36%;
 }
 
 .ws-schedule-table th.col-time {
-    width: 26%;
+    width: 32%;
 }
 
 .ws-schedule-table th.col-status {
@@ -1533,136 +1523,190 @@ body.is-dragging-active * {
     color: var(--color-text-dim) !important;
 }
 
-/* Quick Checklist Card (Right Column) */
-.ws-tasks-card {
+/* Kanban Board Card (full width, top) */
+.ws-kanban-card {
+    grid-column: 1 / -1;
+    min-height: 0;
+    container-type: inline-size;
+}
+
+.ws-kanban {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.7rem;
     flex: 1;
-    height: 100%;
     min-height: 0;
 }
 
-.ws-quick-list {
+.ws-kanban-col {
+    --kanban-accent: var(--color-text-dim);
     display: flex;
     flex-direction: column;
-    flex: 1;
+    gap: 0.6rem;
     min-height: 0;
+    padding: 0.7rem;
+    background: var(--color-bg-subtle);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    transition: border-color var(--transition-fast);
 }
 
-.ws-quick-open-list,
-.ws-quick-completed-list {
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    overflow-y: auto;
-    min-height: 0;
-    padding-right: 0.25rem;
+.ws-kanban-col[data-column="doing"] {
+    --kanban-accent: var(--color-accent-amber);
 }
 
-.ws-quick-open-list {
-    flex: 7;
-    padding-bottom: 0.45rem;
+.ws-kanban-col[data-column="done"] {
+    --kanban-accent: var(--color-accent-emerald);
 }
 
-.ws-quick-completed-list {
-    flex: 3;
-    padding-top: 0.45rem;
-    border-top: 1px solid var(--color-separator);
+.ws-kanban-col.is-drop-target {
+    border-color: var(--kanban-accent);
 }
 
-.ws-quick-item {
+.ws-kanban-col-head {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
-    padding: 0.4rem 0.65rem;
-    border-radius: var(--radius-md);
+    gap: 0.5rem;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    color: var(--color-text-main);
+}
+
+.ws-kanban-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--kanban-accent);
+}
+
+.ws-kanban-count {
+    margin-left: auto;
+    color: var(--color-text-muted);
+}
+
+.ws-kanban-items {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.ws-kanban-item {
+    display: flex;
+    flex-shrink: 0;
+    align-items: flex-start;
+    gap: 0.35rem;
+    padding: 0.55rem 0.6rem;
+    background: var(--color-bg-surface);
     border: 1px solid var(--color-border);
-    background: var(--color-bg-subtle);
-    transition: border-color var(--transition-fast), background-color var(--transition-fast), opacity var(--transition-fast);
-    animation: ws-task-in 0.2s ease;
+    border-radius: var(--radius-sm);
+    cursor: grab;
+    transition: border-color var(--transition-fast), opacity var(--transition-fast);
 }
 
-@keyframes ws-task-in {
-    from {
-        opacity: 0;
-        transform: translateY(-6px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-.ws-quick-item:hover {
+.ws-kanban-item:hover {
     border-color: var(--color-border-hover);
-    background-color: var(--color-bg-surface-hover);
 }
 
-.ws-quick-item.done {
-    opacity: 0.55;
+.ws-kanban-item.is-dragging {
+    opacity: 0.4;
 }
 
-.ws-quick-item.done .ws-quick-input {
+.ws-kanban-item.is-drop-before {
+    box-shadow: inset 0 2px 0 var(--kanban-accent);
+}
+
+.ws-kanban-text {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    background: none;
+    border: none;
+    font: inherit;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    text-align: left;
+    overflow-wrap: anywhere;
+    color: var(--color-text-main);
+    cursor: inherit;
+}
+
+.ws-kanban-col[data-column="done"] .ws-kanban-text {
+    color: var(--color-text-muted);
     text-decoration: line-through;
-    color: var(--color-text-dim);
 }
 
-.ws-quick-check {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--color-primary);
-    cursor: pointer;
+.ws-kanban-actions {
+    display: flex;
     flex-shrink: 0;
 }
 
-.ws-quick-input {
-    flex: 1;
-    min-width: 0;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
+.ws-kanban-actions button {
+    display: inline-flex;
+    padding: 2px;
+    background: none;
+    border: none;
+    border-radius: 4px;
+    font-size: 1rem;
+    color: var(--color-text-dim);
+    cursor: pointer;
+}
+
+.ws-kanban-actions button:hover {
     color: var(--color-text-main);
-    font-size: var(--font-size-sm);
-    font-family: inherit;
-    padding: 0.3rem 0.45rem;
-    outline: none;
-    transition: border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast);
+    background: var(--color-bg-surface-hover);
 }
 
-.ws-quick-input:hover {
-    border-color: var(--color-border);
-    background: var(--color-bg-surface);
+.ws-kanban-actions button[data-action="delete"]:hover {
+    color: var(--color-accent-rose);
 }
 
-.ws-quick-input:focus {
-    border-color: var(--color-primary);
-    background: var(--color-bg-surface);
-    box-shadow: 0 0 0 2px var(--color-primary-light);
-}
-
-.ws-quick-del {
-    width: 24px;
-    height: 24px;
-    border-radius: var(--radius-sm);
+.ws-kanban-add {
     display: flex;
     align-items: center;
-    justify-content: center;
-    font-size: 0.95rem;
-    color: var(--color-text-dim);
-    background: transparent;
+    gap: 0.3rem;
+    padding: 0.4rem 0.5rem;
+    background: none;
     border: none;
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--color-text-muted);
     cursor: pointer;
-    opacity: 0;
-    transition: opacity var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast);
 }
 
-.ws-quick-item:hover .ws-quick-del {
-    opacity: 1;
+.ws-kanban-add:hover {
+    color: var(--color-text-main);
+    background: var(--color-bg-surface-hover);
 }
 
-.ws-quick-del:hover {
-    color: var(--color-accent-rose);
-    background-color: rgba(225, 29, 72, 0.12);
+.ws-kanban-input {
+    flex-shrink: 0;
+    width: 100%;
+    padding: 0.5rem 0.6rem;
+    background: var(--color-bg-surface);
+    border: 1px solid var(--color-primary);
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-size: 0.82rem;
+    color: var(--color-text-main);
+    outline: none;
+}
+
+/* Stack the columns when the card is too narrow for three */
+@container (max-width: 460px) {
+    .ws-kanban {
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+    }
+
+    .ws-kanban-col {
+        flex-shrink: 0;
+    }
 }
 
 /* Calendar Section */
@@ -3253,6 +3297,334 @@ body.is-dragging-active * {
 }
 
 /* ==========================================================================
+   DASHBOARD SECTION
+   ========================================================================== */
+a.nav-logo {
+    text-decoration: none;
+}
+
+.db-date {
+    margin-bottom: 1.1rem;
+    font-size: var(--font-size-2xl);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--color-text-main);
+}
+
+.db-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    padding-bottom: 1.5rem;
+}
+
+.db-today-card {
+    grid-row: span 2;
+}
+
+.db-finance-card {
+    grid-column: 1 / -1;
+}
+
+.db-link {
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--color-text-muted);
+    text-decoration: none;
+}
+
+.db-link:hover {
+    color: var(--color-primary);
+    text-decoration: underline;
+}
+
+.db-list {
+    list-style: none;
+}
+
+.db-list li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.55rem 0;
+    border-top: 1px solid var(--color-separator);
+    font-size: var(--font-size-sm);
+    color: var(--color-text-main);
+}
+
+.db-list li:first-child {
+    border-top: none;
+}
+
+.db-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.db-note {
+    flex-shrink: 0;
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-muted);
+}
+
+.db-list .is-done .db-text {
+    color: var(--color-text-dim);
+    text-decoration: line-through;
+}
+
+.db-list .is-now .db-text {
+    font-weight: 700;
+}
+
+.db-list .is-now .db-note {
+    font-weight: 700;
+    color: var(--color-primary);
+}
+
+.db-list .is-overdue .db-note {
+    color: var(--color-accent-rose);
+}
+
+.db-empty {
+    padding: 0.35rem 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+}
+
+.db-money {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.db-money dt {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+}
+
+.db-money dd {
+    margin: 0;
+    font-size: var(--font-size-xl);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-main);
+}
+
+@media (max-width: 1100px) {
+    .db-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .db-today-card {
+        grid-row: auto;
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 640px) {
+    .db-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ==========================================================================
+   DIARIES SECTION
+   ========================================================================== */
+.dry-book {
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+    height: 100%;
+    min-height: inherit;
+    background-color: var(--color-bg-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+}
+
+.dry-index {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-height: 0;
+    padding: 1rem;
+    background-color: var(--color-bg-subtle);
+    border-right: 1px solid var(--color-border);
+}
+
+.dry-index .pm-search-box {
+    background-color: var(--color-bg-surface);
+}
+
+.dry-filters {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.dry-filters button {
+    padding: 0.35rem 0.7rem;
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--color-text-muted);
+    cursor: pointer;
+}
+
+.dry-filters button:hover {
+    color: var(--color-text-main);
+}
+
+.dry-filters button[aria-pressed="true"] {
+    background-color: var(--color-bg-active);
+    color: var(--color-text-main);
+}
+
+.dry-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.dry-entry {
+    display: block;
+    width: 100%;
+    padding: 0.6rem 0.7rem;
+    border-radius: var(--radius-sm);
+    text-align: left;
+    cursor: pointer;
+}
+
+.dry-entry:hover {
+    background-color: var(--color-bg-surface-hover);
+}
+
+.dry-entry[aria-current="true"] {
+    background-color: var(--color-bg-active);
+}
+
+.dry-entry-name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--color-text-main);
+}
+
+.dry-entry-meta,
+.dry-empty,
+.dry-date,
+.dry-page-foot {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+}
+
+.dry-empty {
+    padding: 0.6rem 0.7rem;
+}
+
+.dry-page {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 1.25rem 2.5rem 1rem;
+}
+
+.dry-page-top {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.dry-date {
+    flex: 1;
+}
+
+.dry-page-top .dry-type {
+    width: auto;
+    flex: none;
+}
+
+#dry-delete-btn:disabled {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+.dry-title {
+    width: 100%;
+    margin: 0.75rem 0 1rem;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: inherit;
+    font-size: var(--font-size-2xl);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--color-text-main);
+}
+
+/* Ruled paper: one line per text row, scrolling with the text */
+.dry-body {
+    --dry-row: 2rem;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    border: none;
+    outline: none;
+    resize: none;
+    font-family: inherit;
+    font-size: var(--font-size-base);
+    line-height: var(--dry-row);
+    color: var(--color-text-main);
+    background: linear-gradient(transparent calc(100% - 1px), var(--color-separator) 0) 0 -0.3rem / 100% var(--dry-row) local;
+}
+
+.dry-title::placeholder,
+.dry-body::placeholder {
+    color: var(--color-text-dim);
+}
+
+.dry-page-foot {
+    display: flex;
+    justify-content: space-between;
+    padding-top: 0.75rem;
+}
+
+@media (max-width: 900px) {
+    #diaries {
+        height: auto;
+    }
+
+    .dry-book {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dry-index {
+        border-right: none;
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .dry-list {
+        flex: none;
+        max-height: 180px;
+    }
+
+    .dry-page {
+        padding: 1rem 1.15rem;
+    }
+
+    .dry-body {
+        flex: none;
+        height: 60vh;
+    }
+}
+
+/* ==========================================================================
    DAY PLANNER SECTION
    ========================================================================== */
 .dp-container {
@@ -3262,60 +3634,11 @@ body.is-dragging-active * {
     width: 100%;
 }
 
-/* Day Planner Banner Header */
-.dp-header-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 1.15rem 1.5rem;
-    background: linear-gradient(135deg, var(--color-bg-surface), var(--color-bg-subtle));
-    border: 1px solid var(--color-border);
-    flex-wrap: wrap;
-    gap: 1rem;
-}
-
-.dp-greeting-row {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-}
-
-.dp-sun-icon {
-    font-size: 1.6rem;
-    line-height: 1;
-}
-
-.dp-greeting {
-    font-size: 1.2rem;
-    font-weight: 700;
-    color: var(--color-text-main);
-    margin: 0;
-}
-
 .dp-date-display {
     font-size: var(--font-size-xs);
     font-weight: 600;
     color: var(--color-text-muted);
     margin-top: 0.25rem;
-}
-
-.dp-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-}
-
-.dp-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.45rem 0.85rem;
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: all var(--transition-fast);
 }
 
 /* Day Planner Grid */
@@ -4323,16 +4646,22 @@ body.is-dragging-active * {
 /* Responsive workspace layout */
 @media (max-width: 900px) {
     .ws-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: none;
         height: auto;
+    }
+
+    .ws-notepad-card {
+        min-height: 300px;
     }
 
     .ws-section {
         height: auto;
     }
 
-    .ws-tasks-card {
-        height: 400px;
+    .ws-kanban-card {
+        min-height: 280px;
+        max-height: 520px;
     }
 
     .ws-calendar-card {

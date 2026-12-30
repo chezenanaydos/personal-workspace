@@ -41,10 +41,10 @@
 
             <!-- Sidebar Brand (visible when sidebar is open) -->
             <div class="sidebar-brand-wrapper" id="sidebar-brand-wrapper">
-                <div class="nav-logo" title="Zen Space">
+                <a href="#dashboard" class="nav-logo" id="nav-logo" title="Open dashboard">
                     <i class="bxl bx-github"></i>
                     <span class="nav-logo-text">Zen Space</span>
-                </div>
+                </a>
             </div>
 
             <!-- Page Title -->
@@ -186,108 +186,143 @@
             <div class="workspace-body">
 
                 <!-- =============================================
+                     DASHBOARD SECTION (opens from the Zen Space logo)
+                     ============================================= -->
+                <section id="dashboard" class="ws-section" data-title="Dashboard" style="display: none;">
+                    <h2 class="db-date" id="db-date"></h2>
+                    <div class="db-grid">
+                        <div class="ws-card db-card db-today-card">
+                            <div class="ws-card-header">
+                                <span class="ws-card-title">Today's plan</span>
+                                <a href="#day-planner" class="db-link">Day Planner</a>
+                            </div>
+                            <div id="db-today"></div>
+                        </div>
+                        <div class="ws-card db-card">
+                            <div class="ws-card-header">
+                                <span class="ws-card-title">Top 3 priorities</span>
+                                <a href="#day-planner" class="db-link">Day Planner</a>
+                            </div>
+                            <div id="db-priorities"></div>
+                        </div>
+                        <div class="ws-card db-card">
+                            <div class="ws-card-header">
+                                <span class="ws-card-title">Kanban in progress</span>
+                                <a href="#Workspace" class="db-link">Workspace</a>
+                            </div>
+                            <div id="db-kanban"></div>
+                        </div>
+                        <div class="ws-card db-card">
+                            <div class="ws-card-header">
+                                <span class="ws-card-title">Projects in progress</span>
+                                <a href="#project-manager" class="db-link">Project Manager</a>
+                            </div>
+                            <div id="db-projects"></div>
+                        </div>
+                        <div class="ws-card db-card">
+                            <div class="ws-card-header">
+                                <span class="ws-card-title">Client deadlines</span>
+                                <a href="#client-manager" class="db-link">Client Manager</a>
+                            </div>
+                            <div id="db-clients"></div>
+                        </div>
+                        <div class="ws-card db-card db-finance-card">
+                            <div class="ws-card-header">
+                                <span class="ws-card-title">Money this month</span>
+                                <a href="#finance" class="db-link">Finance</a>
+                            </div>
+                            <div id="db-finance"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- =============================================
                      WORKSPACE SECTION
                      ============================================= -->
                 <section id="Workspace" class="ws-section">
                     <div class="ws-grid">
 
-                        <!-- LEFT COLUMN (60%) -->
-                        <div class="ws-left">
-
-                            <!-- Notepad Card -->
-                            <div class="ws-card ws-notepad-card">
-                                <div class="ws-card-header">
-                                    <div class="ws-header-group">
-                                        <span class="ws-card-title"><i class="bx bx-edit-alt"></i> Notes</span>
-                                        <select class="ws-notes-select" id="notes-select"
-                                            title="Single click to select, double tap to rename"
-                                            aria-label="Select saved note">
-                                            <!-- Dynamically populated -->
-                                        </select>
-                                        <input type="text" class="ws-notes-rename-input" id="notes-rename-input"
-                                            style="display: none;" placeholder="Note title..." aria-label="Rename note">
-                                    </div>
-                                    <div class="ws-header-actions">
-                                        <span class="ws-autosave-badge" id="notes-autosave-badge"
-                                            title="Notes auto-save in your browser"><i class="bx bx-check"></i>
-                                            Saved</span>
-                                        <button class="btn-icon ws-btn-sm" id="note-rename-btn"
-                                            title="Rename current note" aria-label="Rename current note">
-                                            <i class="bx bx-pencil"></i>
-                                        </button>
-                                        <button class="btn-icon ws-btn-sm" id="note-add-btn" title="Add new note"
-                                            aria-label="Add new note">
-                                            <i class="bx bx-plus"></i>
-                                        </button>
-                                        <button class="btn-icon ws-btn-sm" id="note-delete-btn"
-                                            title="Delete current note" aria-label="Delete current note">
-                                            <i class="bx bx-trash"></i>
-                                        </button>
-                                    </div>
-                                </div>
-                                <textarea class="ws-notepad-area" id="notepad-area"
-                                    placeholder="Start typing your notes here..." aria-label="Notepad"
-                                    spellcheck="false"></textarea>
+                        <!-- Kanban Board Card -->
+                        <div class="ws-card ws-kanban-card">
+                            <div class="ws-card-header">
+                                <span class="ws-card-title"><i class="bx bx-columns"></i> Kanban Board</span>
                             </div>
-
-                            <!-- Task Schedule Table Card -->
-                            <div class="ws-card ws-schedule-card">
-                                <div class="ws-card-header">
-                                    <span class="ws-card-title"><i class="bx bx-calendar-event"></i> Task
-                                        Schedule</span>
-                                    <div class="ws-header-actions">
-                                        <button class="ws-schedule-clock" id="schedule-clock" type="button"
-                                            aria-label="Current time. Click to switch clock format">
-                                            <i class="bx bx-time-five"></i>
-                                            <span id="schedule-clock-time">--:--:--</span>
-                                            <span class="ws-clock-tz">PH (GMT+8)</span>
-                                        </button>
-                                        <button class="btn-icon ws-btn-sm" id="schedule-add-btn"
-                                            title="Add new task row" aria-label="Add task to schedule">
-                                            <i class="bx bx-plus"></i>
-                                        </button>
-                                    </div>
-                                </div>
-                                <div class="ws-table-container">
-                                    <table class="ws-schedule-table" id="schedule-table">
-                                        <thead>
-                                            <tr>
-                                                <th class="col-drag"></th>
-                                                <th class="col-name">Task Name</th>
-                                                <th class="col-time">Time</th>
-                                                <th class="col-status">Status</th>
-                                                <th class="col-check">Done</th>
-                                                <th class="col-del"></th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="schedule-tbody">
-                                            <!-- Rows populated by script.js -->
-                                        </tbody>
-                                    </table>
-                                </div>
+                            <div class="ws-kanban" id="ws-kanban">
+                                <!-- Columns and cards injected by script.js -->
                             </div>
-
                         </div>
 
-                        <!-- RIGHT COLUMN (40%) -->
-                        <div class="ws-right">
+                        <!-- Notepad Card -->
+                        <div class="ws-card ws-notepad-card">
+                            <div class="ws-card-header">
+                                <div class="ws-header-group">
+                                    <span class="ws-card-title"><i class="bx bx-edit-alt"></i> Notes</span>
+                                    <select class="ws-notes-select" id="notes-select"
+                                        title="Single click to select, double tap to rename"
+                                        aria-label="Select saved note">
+                                        <!-- Dynamically populated -->
+                                    </select>
+                                    <input type="text" class="ws-notes-rename-input" id="notes-rename-input"
+                                        style="display: none;" placeholder="Note title..." aria-label="Rename note">
+                                </div>
+                                <div class="ws-header-actions">
+                                    <span class="ws-autosave-badge" id="notes-autosave-badge"
+                                        title="Notes auto-save in your browser"><i class="bx bx-check"></i>
+                                        Saved</span>
+                                    <button class="btn-icon ws-btn-sm" id="note-rename-btn"
+                                        title="Rename current note" aria-label="Rename current note">
+                                        <i class="bx bx-pencil"></i>
+                                    </button>
+                                    <button class="btn-icon ws-btn-sm" id="note-add-btn" title="Add new note"
+                                        aria-label="Add new note">
+                                        <i class="bx bx-plus"></i>
+                                    </button>
+                                    <button class="btn-icon ws-btn-sm" id="note-delete-btn"
+                                        title="Delete current note" aria-label="Delete current note">
+                                        <i class="bx bx-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <textarea class="ws-notepad-area" id="notepad-area"
+                                placeholder="Start typing your notes here..." aria-label="Notepad"
+                                spellcheck="false"></textarea>
+                        </div>
 
-                            <!-- Tasks List Card -->
-                            <div class="ws-card ws-tasks-card">
-                                <div class="ws-card-header">
-                                    <span class="ws-card-title"><i class="bx bx-check-square"></i> Tasks</span>
-                                    <button class="btn-icon ws-btn-sm" id="quick-task-add-btn" title="Add task item"
-                                        aria-label="Add task item">
+                        <!-- Task Schedule Table Card -->
+                        <div class="ws-card ws-schedule-card">
+                            <div class="ws-card-header">
+                                <span class="ws-card-title"><i class="bx bx-calendar-event"></i> Task
+                                    Schedule</span>
+                                <div class="ws-header-actions">
+                                    <button class="ws-schedule-clock" id="schedule-clock" type="button"
+                                        aria-label="Current time. Click to switch clock format">
+                                        <i class="bx bx-time-five"></i>
+                                        <span id="schedule-clock-time">--:--:--</span>
+                                        <span class="ws-clock-tz">PH (GMT+8)</span>
+                                    </button>
+                                    <button class="btn-icon ws-btn-sm" id="schedule-add-btn"
+                                        title="Add new task row" aria-label="Add task to schedule">
                                         <i class="bx bx-plus"></i>
                                     </button>
                                 </div>
-                                <div class="ws-quick-list">
-                                    <ul class="ws-quick-open-list" id="quick-task-list" aria-label="Open tasks"></ul>
-                                    <ul class="ws-quick-completed-list" id="quick-task-completed-list"
-                                        aria-label="Completed tasks"></ul>
-                                </div>
                             </div>
-
+                            <div class="ws-table-container">
+                                <table class="ws-schedule-table" id="schedule-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="col-drag"></th>
+                                            <th class="col-name">Task Name</th>
+                                            <th class="col-time">Time</th>
+                                            <th class="col-status">Status</th>
+                                            <th class="col-check">Done</th>
+                                            <th class="col-del"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="schedule-tbody">
+                                        <!-- Rows populated by script.js -->
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
 
                     </div>
@@ -628,27 +663,6 @@
                 <section id="day-planner" class="ws-section" style="display: none;">
                     <div class="dp-container">
 
-                        <!-- Top Day Planner Header Banner -->
-                        <div class="ws-card dp-header-card">
-                            <div class="dp-header-left">
-                                <div class="dp-greeting-row">
-                                    <span class="dp-sun-icon" id="dp-greeting-icon">☀️</span>
-                                    <h2 class="dp-greeting" id="dp-greeting">Good morning! Let's build your day.</h2>
-                                </div>
-                                <p class="dp-date-display" id="dp-date-display">Monday, November 2, 2026</p>
-                            </div>
-                            <div class="dp-header-actions">
-                                <button type="button" class="btn btn-secondary dp-btn" id="dp-template-btn"
-                                    title="Load a recommended day template">
-                                    <i class="bx bx-copy-alt"></i> <span>Sample Template</span>
-                                </button>
-                                <button type="button" class="btn btn-secondary dp-btn" id="dp-reset-btn"
-                                    title="Start a fresh day plan">
-                                    <i class="bx bx-refresh"></i> <span>Start Fresh Day</span>
-                                </button>
-                            </div>
-                        </div>
-
                         <!-- Main Grid: Left 62% Timeline / Schedule, Right 38% Priorities + Habits + Scratchpad -->
                         <div class="dp-grid">
 
@@ -656,8 +670,11 @@
                             <div class="dp-col-schedule">
                                 <div class="ws-card dp-schedule-card">
                                     <div class="ws-card-header">
-                                        <span class="ws-card-title"><i class="bx bx-time-five"></i> Daily Timeline &amp;
-                                            Time Blocks</span>
+                                        <div>
+                                            <span class="ws-card-title"><i class="bx bx-time-five"></i> Daily Timeline
+                                                &amp; Time Blocks</span>
+                                            <p class="dp-date-display" id="dp-date-display"></p>
+                                        </div>
                                         <div class="dp-progress-wrap">
                                             <span class="dp-progress-text" id="dp-progress-text">0 of 0 completed
                                                 (0%)</span>
@@ -665,6 +682,10 @@
                                                 <div class="dp-progress-fill" id="dp-progress-fill" style="width: 0%;">
                                                 </div>
                                             </div>
+                                            <button type="button" class="btn-icon ws-btn-sm" id="dp-reset-btn"
+                                                title="Start fresh day (uncheck everything)" aria-label="Start fresh day">
+                                                <i class="bx bx-refresh-cw"></i>
+                                            </button>
                                         </div>
                                     </div>
 
@@ -857,6 +878,50 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- =============================================
+                     DIARIES SECTION (ideas and stories notebook)
+                     ============================================= -->
+                <section id="diaries" class="ws-section" style="display: none;">
+                    <div class="dry-book">
+                        <aside class="dry-index" aria-label="Diary entries">
+                            <button type="button" class="btn btn-primary" id="dry-new-btn">
+                                <i class="bx bx-plus"></i> New page
+                            </button>
+                            <div class="pm-search-box">
+                                <i class="bx bx-search"></i>
+                                <input type="search" id="dry-search" placeholder="Search pages..."
+                                    aria-label="Search diary pages">
+                            </div>
+                            <div class="dry-filters" id="dry-filters" role="group" aria-label="Show pages">
+                                <button type="button" data-filter="all" aria-pressed="true">All</button>
+                                <button type="button" data-filter="idea" aria-pressed="false">Ideas</button>
+                                <button type="button" data-filter="story" aria-pressed="false">Stories</button>
+                            </div>
+                            <ul class="dry-list" id="dry-list"></ul>
+                        </aside>
+
+                        <div class="dry-page">
+                            <div class="dry-page-top">
+                                <span class="dry-date" id="dry-date"></span>
+                                <select id="dry-type" class="fin-input dry-type" aria-label="Page type">
+                                    <option value="idea">Idea</option>
+                                    <option value="story">Story</option>
+                                </select>
+                                <button type="button" class="btn-icon" id="dry-delete-btn" title="Delete page"
+                                    aria-label="Delete page"><i class="bx bx-trash"></i></button>
+                            </div>
+                            <input type="text" class="dry-title" id="dry-title" placeholder="Title"
+                                aria-label="Page title" autocomplete="off">
+                            <textarea class="dry-body" id="dry-body" placeholder="Start writing..."
+                                aria-label="Page text"></textarea>
+                            <div class="dry-page-foot">
+                                <span id="dry-words"></span>
+                                <span id="dry-status" role="status"></span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
 
                 <!-- =============================================
                      TYPING TEST SECTION (Monkeytype-inspired)
@@ -1541,7 +1606,7 @@
                                 <i class="bx bx-check-shield"></i>
                                 <div>
                                     <strong>Auto-Save is Active</strong>
-                                    <p>Everything you edit (Notes, Task Schedule, Quick Tasks, Day Planner, Projects,
+                                    <p>Everything you edit (Notes, Task Schedule, Kanban Board, Day Planner, Projects,
                                         Clients, Finance, Links, Calendar, and Theme) is automatically saved in this
                                         browser and restored when you return.</p>
                                 </div>
