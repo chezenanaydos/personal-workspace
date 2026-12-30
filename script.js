@@ -39,7 +39,8 @@ document.addEventListener('DOMContentLoaded', () => {
         'zen_finance_entries',
         'zen_links_data',
         'zen_clients_data',
-        'zen_diary_entries'
+        'zen_diary_entries',
+        'zen_workflows'
     ];
 
     function safeGet(key, fallback = null) {
@@ -5667,6 +5668,530 @@ document.addEventListener('DOMContentLoaded', () => {
         window.addEventListener('pagehide', saveNow);
         window.addEventListener('beforeunload', saveNow);
         showPage(current);
+    }
+
+    /* =========================================================
+       WORKFLOW (canvas of connected steps)
+       ========================================================= */
+    const wfCanvas = document.getElementById('wf-canvas');
+
+    if (wfCanvas) {
+        const WF_KEY = 'zen_workflows';
+        const NODE_W = 210;
+        const NODE_H = 96;
+        const WF_KINDS = {
+            start:    { label: 'Start',    icon: 'bx-play',         title: 'Start' },
+            step:     { label: 'Step',     icon: 'bx-check-square', title: 'New step' },
+            decision: { label: 'Decision', icon: 'bx-git-branch',   title: 'Yes or no?' },
+            note:     { label: 'Note',     icon: 'bx-note',         title: 'New note' },
+            end:      { label: 'End',      icon: 'bx-flag',         title: 'Done' }
+        };
+        const el = (id) => document.getElementById(id);
+        const wfWorld = el('wf-world');
+        const wfLines = el('wf-lines');
+        const wfNodes = el('wf-nodes');
+        const wfPanel = el('wf-panel');
+        const wfSelect = el('wf-select');
+        const wfName = el('wf-name');
+
+        const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        const makeFlow = (title) => ({
+            id: newId(), title, edges: [],
+            nodes: [{ id: newId(), kind: 'start', x: 0, y: 0, title: 'Start', detail: '', done: false }]
+        });
+
+        // Saved as { activeId, list: [{ id, title, nodes, edges }] }
+        const loadFlows = () => {
+            const saved = safeGetJSON(WF_KEY, null);
+            const list = (saved && Array.isArray(saved.list) ? saved.list : [])
+                .filter(f => f && f.id && Array.isArray(f.nodes) && Array.isArray(f.edges));
+            list.forEach(f => {
+                f.nodes = f.nodes.filter(n => n && n.id && WF_KINDS[n.kind] && Number.isFinite(n.x) && Number.isFinite(n.y));
+                f.edges = f.edges.filter(e => e && f.nodes.some(n => n.id === e.from) && f.nodes.some(n => n.id === e.to));
+            });
+            if (!list.length) list.push(makeFlow('My workflow'));
+            return { activeId: saved ? saved.activeId : null, list };
+        };
+
+        const wfData = loadFlows();
+        let flow = wfData.list.find(f => f.id === wfData.activeId) || wfData.list[0];
+        let selected = null;          // { type: 'node' | 'edge', id }
+        let view = { x: 60, y: 90, scale: 1 };
+        let needsFit = true;
+        let undoStack = [];
+        let gesture = null;
+
+        const saveFlows = () => {
+            wfData.activeId = flow.id;
+            safeSet(WF_KEY, JSON.stringify(wfData));
+        };
+        const nodeById = (id) => flow.nodes.find(n => n.id === id);
+        const selectedNode = () => (selected && selected.type === 'node' ? nodeById(selected.id) : null);
+        const snapshot = () => JSON.stringify({ nodes: flow.nodes, edges: flow.edges });
+        const remember = (before = snapshot()) => {
+            undoStack.push(before);
+            if (undoStack.length > 50) undoStack.shift();
+            el('wf-undo').disabled = false;
+        };
+
+        /* ----- Drawing ----- */
+        const outPoint = (node, branch) => ({
+            x: node.x + NODE_W,
+            y: node.y + (branch === 'yes' ? NODE_H * 0.3 : branch === 'no' ? NODE_H * 0.7 : NODE_H / 2)
+        });
+        const inPoint = (node) => ({ x: node.x, y: node.y + NODE_H / 2 });
+        // Lines that go back to an earlier card run underneath the cards
+        const loopY = (a, b) => (b.x < a.x ? Math.max(a.y, b.y) + NODE_H / 2 + 36 : null);
+        const curve = (a, b) => {
+            const low = loopY(a, b);
+            if (low !== null) {
+                return `M${a.x},${a.y} C${a.x + 60},${a.y} ${a.x + 60},${low} ${a.x},${low} L${b.x},${low} C${b.x - 60},${low} ${b.x - 60},${b.y} ${b.x},${b.y}`;
+            }
+            const bend = Math.max(45, Math.abs(b.x - a.x) / 2);
+            return `M${a.x},${a.y} C${a.x + bend},${a.y} ${b.x - bend},${b.y} ${b.x},${b.y}`;
+        };
+
+        const renderLines = (draft = '') => {
+            wfLines.innerHTML = `<defs><marker id="wf-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>` +
+                flow.edges.map(edge => {
+                    const a = outPoint(nodeById(edge.from), edge.branch);
+                    const b = inPoint(nodeById(edge.to));
+                    const d = curve(a, b);
+                    const isSelected = selected && selected.type === 'edge' && selected.id === edge.id;
+                    return `<g class="wf-edge${isSelected ? ' is-selected' : ''}" data-edge="${esc(edge.id)}">
+                        <path class="wf-edge-hit" d="${d}"/><path class="wf-edge-line" d="${d}" marker-end="url(#wf-arrow)"/>
+                        ${isSelected ? `<g class="wf-edge-remove" data-remove-edge="${esc(edge.id)}" transform="translate(${(a.x + b.x) / 2},${loopY(a, b) ?? (a.y + b.y) / 2})"><circle r="11"/><path d="M-4,-4 L4,4 M4,-4 L-4,4"/></g>` : ''}
+                    </g>`;
+                }).join('') + (draft ? `<path class="wf-edge-line wf-draft" d="${draft}"/>` : '');
+        };
+
+        const portHtml = (node) => {
+            if (node.kind === 'note' || node.kind === 'end') return '';
+            const branches = node.kind === 'decision' ? ['yes', 'no'] : [''];
+            return branches.map(b => `<span class="wf-port${b ? ' wf-port-' + b : ''}" data-port="${b}" title="Click to add the next step, or drag to connect">${b ? `<em>${b === 'yes' ? 'Yes' : 'No'}</em>` : ''}</span>`).join('');
+        };
+
+        const renderNodes = () => {
+            const active = document.activeElement;
+            const focusedNode = active && wfNodes.contains(active) ? active.closest('.wf-node') : null;
+            const focusId = focusedNode ? focusedNode.dataset.id : null;
+            const focusWasCheck = !!(focusId && active.classList.contains('wf-check'));
+
+            wfNodes.innerHTML = flow.nodes.map(node => {
+                const kind = WF_KINDS[node.kind];
+                const isSelected = selected && selected.type === 'node' && selected.id === node.id;
+                return `<div class="wf-node wf-${node.kind}${node.done ? ' is-done' : ''}${isSelected ? ' is-selected' : ''}" data-id="${esc(node.id)}" tabindex="0" role="group" aria-label="${esc(kind.label + ': ' + node.title)}" style="left:${node.x}px;top:${node.y}px">
+                    <div class="wf-node-kind"><i class="bx ${kind.icon}"></i> ${kind.label}
+                        ${node.kind === 'step' ? `<input type="checkbox" class="wf-check" aria-label="Done"${node.done ? ' checked' : ''}>` : ''}</div>
+                    <div class="wf-node-title">${esc(node.title || 'Untitled')}</div>
+                    ${node.detail ? `<div class="wf-node-detail">${esc(node.detail)}</div>` : ''}
+                    ${portHtml(node)}
+                </div>`;
+            }).join('');
+
+            if (focusId) {
+                const again = Array.from(wfNodes.children).find(n => n.dataset.id === focusId);
+                const target = again && focusWasCheck ? again.querySelector('.wf-check') : again;
+                if (target) target.focus({ preventScroll: true });
+            }
+            const steps = flow.nodes.filter(n => n.kind === 'step');
+            const done = steps.filter(n => n.done).length;
+            el('wf-progress').textContent = steps.length ? `${done} of ${steps.length} steps done` : '';
+            el('wf-restart').disabled = !done;
+            el('wf-hint').hidden = flow.edges.length > 0;
+        };
+
+        const renderPanel = () => {
+            const node = selectedNode();
+            wfPanel.hidden = !node;
+            if (!node) { wfPanel.innerHTML = ''; return; }
+            const canLeave = node.kind !== 'note' && node.kind !== 'end';
+            const links = flow.edges.filter(e => e.from === node.id);
+            const branches = node.kind === 'decision' ? ['yes', 'no'] : [''];
+            const targets = flow.nodes.filter(n => n.id !== node.id && n.kind !== 'start' && n.kind !== 'note');
+            wfPanel.innerHTML = `
+                <div class="wf-panel-top"><strong>${WF_KINDS[node.kind].label}</strong>
+                    <button type="button" class="btn-icon" data-panel="close" aria-label="Close"><i class="bx bx-x"></i></button></div>
+                <label>${node.kind === 'note' ? 'Text' : node.kind === 'decision' ? 'Question' : 'Name'}
+                    ${node.kind === 'note'
+                        ? `<textarea class="fin-input" data-field="title" rows="5">${esc(node.title)}</textarea>`
+                        : `<input type="text" class="fin-input" data-field="title" value="${esc(node.title)}" autocomplete="off">`}</label>
+                ${node.kind === 'note' ? '' : `<label>Details<textarea class="fin-input" data-field="detail" rows="4">${esc(node.detail || '')}</textarea></label>`}
+                ${canLeave ? branches.map(b => `<div class="wf-links">
+                    <span>${b === 'yes' ? 'If yes, go to' : b === 'no' ? 'If no, go to' : 'Next'}</span>
+                    ${links.filter(e => (e.branch || '') === b).map(e => `<div class="wf-link"><span>${esc(nodeById(e.to).title || 'Untitled')}</span>
+                        <button type="button" data-unlink="${esc(e.id)}" aria-label="Remove connection"><i class="bx bx-x"></i></button></div>`).join('')}
+                    <select class="fin-input" data-link="${b}" aria-label="Connect to a card"><option value="">Connect to...</option>
+                        ${targets.filter(t => !links.some(e => e.to === t.id && (e.branch || '') === b)).map(t => `<option value="${esc(t.id)}">${esc(t.title || 'Untitled')}</option>`).join('')}</select>
+                </div>`).join('') : ''}
+                <button type="button" class="btn btn-secondary" data-panel="delete"><i class="bx bx-trash"></i> Delete card</button>`;
+        };
+
+        const renderBar = () => {
+            wfSelect.innerHTML = wfData.list.map(f =>
+                `<option value="${esc(f.id)}"${f === flow ? ' selected' : ''}>${esc(f.title.trim() || 'Untitled')}</option>`).join('');
+        };
+        const renderFlow = () => { renderNodes(); renderLines(); renderPanel(); };
+        const commit = () => { saveFlows(); renderFlow(); };
+        const select = (next) => { selected = next; renderFlow(); };
+
+        /* ----- View ----- */
+        const applyView = () => {
+            wfWorld.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+            wfCanvas.style.backgroundPosition = `${view.x}px ${view.y}px`;
+            wfCanvas.style.backgroundSize = `${24 * view.scale}px ${24 * view.scale}px`;
+            el('wf-zoom').textContent = Math.round(view.scale * 100) + '%';
+        };
+        const zoomAt = (scale, cx = wfCanvas.clientWidth / 2, cy = wfCanvas.clientHeight / 2) => {
+            const next = Math.min(2, Math.max(0.25, scale));
+            view.x = cx - (cx - view.x) * next / view.scale;
+            view.y = cy - (cy - view.y) * next / view.scale;
+            view.scale = next;
+            applyView();
+        };
+        const fitView = () => {
+            const w = wfCanvas.clientWidth;
+            const hgt = wfCanvas.clientHeight;
+            if (!w || !hgt) { needsFit = true; return; }
+            needsFit = false;
+            if (!flow.nodes.length) { view = { x: 60, y: 90, scale: 1 }; applyView(); return; }
+            const xs = flow.nodes.map(n => n.x);
+            const ys = flow.nodes.map(n => n.y);
+            const left = Math.min(...xs), top = Math.min(...ys);
+            const boxW = Math.max(...xs) + NODE_W - left;
+            const boxH = Math.max(...ys) + NODE_H - top;
+            // Leave room for the add bar (top) and the view bar (bottom)
+            const scale = Math.max(0.25, Math.min(1, (w - 90) / boxW, (hgt - 150) / boxH));
+            view = { scale, x: (w - boxW * scale) / 2 - left * scale, y: (hgt - boxH * scale) / 2 - top * scale };
+            applyView();
+        };
+        const toWorld = (clientX, clientY) => {
+            const box = wfCanvas.getBoundingClientRect();
+            return { x: (clientX - box.left - view.x) / view.scale, y: (clientY - box.top - view.y) / view.scale };
+        };
+        // The canvas has no size while its page is hidden, so fit on first show
+        new ResizeObserver(() => { if (needsFit) fitView(); }).observe(wfCanvas);
+
+        /* ----- Changes ----- */
+        const freeSpot = (x, y) => {
+            const spot = { x: Math.round(x), y: Math.round(y) };
+            while (flow.nodes.some(n => Math.abs(n.x - spot.x) < NODE_W + 10 && Math.abs(n.y - spot.y) < NODE_H + 10)) {
+                spot.y += NODE_H + 24;
+            }
+            return spot;
+        };
+        const addNode = (kind, x, y) => {
+            const node = { id: newId(), kind, ...freeSpot(x, y), title: WF_KINDS[kind].title, detail: '', done: false };
+            flow.nodes.push(node);
+            selected = { type: 'node', id: node.id };
+            return node;
+        };
+        const canConnect = (from, to, branch) =>
+            !!to && from.id !== to.id && to.kind !== 'start' && to.kind !== 'note' &&
+            !flow.edges.some(e => e.from === from.id && e.to === to.id && (e.branch || '') === branch);
+        const connect = (from, to, branch) => flow.edges.push({ id: newId(), from: from.id, to: to.id, branch });
+        const editTitle = () => {
+            const field = wfPanel.querySelector('[data-field="title"]');
+            if (field) { field.focus({ preventScroll: true }); field.select(); }
+        };
+        const revealNode = (node) => {
+            const panelW = wfCanvas.clientWidth > 700 ? 290 : 0;
+            const right = view.x + (node.x + NODE_W) * view.scale;
+            const limit = wfCanvas.clientWidth - panelW - 30;
+            if (right > limit) view.x -= right - limit;
+            const bottom = view.y + (node.y + NODE_H) * view.scale;
+            if (bottom > wfCanvas.clientHeight - 70) view.y -= bottom - wfCanvas.clientHeight + 70;
+            applyView();
+        };
+        const removeSelected = () => {
+            if (!selected) return;
+            remember();
+            if (selected.type === 'edge') {
+                flow.edges = flow.edges.filter(e => e.id !== selected.id);
+            } else {
+                flow.nodes = flow.nodes.filter(n => n.id !== selected.id);
+                flow.edges = flow.edges.filter(e => e.from !== selected.id && e.to !== selected.id);
+            }
+            selected = null;
+            commit();
+            wfCanvas.focus({ preventScroll: true });
+        };
+        const undo = () => {
+            const last = undoStack.pop();
+            el('wf-undo').disabled = !undoStack.length;
+            if (!last) return;
+            Object.assign(flow, JSON.parse(last));
+            selected = null;
+            commit();
+        };
+
+        // Columns follow the distance from the start; notes stay where they are
+        const tidy = () => {
+            const cards = flow.nodes.filter(n => n.kind !== 'note');
+            if (!cards.length) return;
+            remember();
+            const depth = new Map();
+            const walk = (roots) => {
+                const queue = roots.filter(n => !depth.has(n.id));
+                queue.forEach(n => depth.set(n.id, 0));
+                while (queue.length) {
+                    const node = queue.shift();
+                    flow.edges.filter(e => e.from === node.id)
+                        .sort((a, b) => (b.branch || '').localeCompare(a.branch || ''))
+                        .forEach(e => {
+                            if (depth.has(e.to)) return;
+                            depth.set(e.to, depth.get(node.id) + 1);
+                            queue.push(nodeById(e.to));
+                        });
+                }
+            };
+            walk(cards.filter(n => n.kind === 'start'));
+            walk(cards.filter(n => !flow.edges.some(e => e.to === n.id)));
+            cards.forEach(n => walk([n]));
+            const columns = [];
+            depth.forEach((d, id) => (columns[d] = columns[d] || []).push(nodeById(id)));
+            const originX = Math.min(...cards.map(n => n.x));
+            const originY = Math.min(...cards.map(n => n.y));
+            const tallest = Math.max(...columns.map(c => c.length));
+            columns.forEach((column, d) => column.forEach((node, row) => {
+                node.x = originX + d * (NODE_W + 80);
+                node.y = originY + (row + (tallest - column.length) / 2) * (NODE_H + 34);
+            }));
+            commit();
+            fitView();
+        };
+
+        /* ----- Pointer: pan, move cards, draw connections ----- */
+        wfCanvas.tabIndex = -1;
+        wfCanvas.addEventListener('pointerdown', (e) => {
+            if (gesture || e.button > 1 || e.target.closest('.wf-tools, .wf-panel, .wf-check')) return;
+            const removeBtn = e.target.closest('[data-remove-edge]');
+            if (removeBtn) { e.preventDefault(); removeSelected(); return; }
+            const nodeEl = e.target.closest('.wf-node');
+            const port = e.target.closest('.wf-port');
+            const edgeEl = e.target.closest('.wf-edge');
+            const start = { id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
+
+            if (edgeEl) { select({ type: 'edge', id: edgeEl.dataset.edge }); wfCanvas.focus({ preventScroll: true }); return; }
+            if (nodeEl && port) {
+                gesture = { ...start, type: 'connect', node: nodeById(nodeEl.dataset.id), branch: port.dataset.port };
+            } else if (nodeEl) {
+                const node = nodeById(nodeEl.dataset.id);
+                gesture = { ...start, type: 'move', node, ox: node.x, oy: node.y, before: snapshot() };
+            } else {
+                gesture = { ...start, type: 'pan', ox: view.x, oy: view.y };
+            }
+            e.preventDefault();
+            wfCanvas.setPointerCapture(e.pointerId);
+        });
+
+        wfCanvas.addEventListener('pointermove', (e) => {
+            if (!gesture || e.pointerId !== gesture.id) return;
+            const dx = e.clientX - gesture.sx;
+            const dy = e.clientY - gesture.sy;
+            if (!gesture.moved && Math.hypot(dx, dy) < 5) return;
+            gesture.moved = true;
+            if (gesture.type === 'pan') {
+                view.x = gesture.ox + dx;
+                view.y = gesture.oy + dy;
+                applyView();
+            } else if (gesture.type === 'move') {
+                gesture.node.x = Math.round(gesture.ox + dx / view.scale);
+                gesture.node.y = Math.round(gesture.oy + dy / view.scale);
+                const nodeEl = Array.from(wfNodes.children).find(n => n.dataset.id === gesture.node.id);
+                nodeEl.style.left = gesture.node.x + 'px';
+                nodeEl.style.top = gesture.node.y + 'px';
+                renderLines();
+            } else {
+                renderLines(curve(outPoint(gesture.node, gesture.branch), toWorld(e.clientX, e.clientY)));
+            }
+        });
+
+        wfCanvas.addEventListener('pointerup', (e) => {
+            if (!gesture || e.pointerId !== gesture.id) return;
+            const g = gesture;
+            gesture = null;
+            if (g.type === 'pan') {
+                if (!g.moved) { select(null); wfCanvas.focus({ preventScroll: true }); }
+                return;
+            }
+            if (g.type === 'move') {
+                if (g.moved) { remember(g.before); saveFlows(); }
+                select({ type: 'node', id: g.node.id });
+                const nodeEl = Array.from(wfNodes.children).find(n => n.dataset.id === g.node.id);
+                if (nodeEl) nodeEl.focus({ preventScroll: true });
+                return;
+            }
+            const hit = document.elementFromPoint(e.clientX, e.clientY);
+            const hitNode = g.moved && hit ? hit.closest('.wf-node') : null;
+            if (hitNode) {
+                const target = nodeById(hitNode.dataset.id);
+                if (canConnect(g.node, target, g.branch)) { remember(); connect(g.node, target, g.branch); }
+                commit();
+                return;
+            }
+            // Dropped outside the canvas or on a toolbar: cancel
+            if (g.moved && (!hit || !wfCanvas.contains(hit) || hit.closest('.wf-tools, .wf-panel'))) { renderLines(); return; }
+            remember();
+            const at = g.moved ? toWorld(e.clientX, e.clientY) : { x: g.node.x + NODE_W + 80, y: g.node.y + NODE_H / 2 };
+            const node = addNode('step', at.x, at.y - NODE_H / 2);
+            connect(g.node, node, g.branch);
+            commit();
+            revealNode(node);
+            editTitle();
+        });
+        wfCanvas.addEventListener('pointercancel', () => {
+            if (gesture && gesture.type === 'move') { gesture.node.x = gesture.ox; gesture.node.y = gesture.oy; }
+            gesture = null;
+            renderFlow();
+        });
+
+        wfCanvas.addEventListener('wheel', (e) => {
+            if (e.target.closest('.wf-panel')) return;
+            e.preventDefault();
+            if (e.ctrlKey || e.metaKey) {
+                const box = wfCanvas.getBoundingClientRect();
+                zoomAt(view.scale * Math.exp(-e.deltaY * 0.002), e.clientX - box.left, e.clientY - box.top);
+            } else {
+                view.x -= e.shiftKey ? e.deltaY : e.deltaX;
+                view.y -= e.shiftKey ? 0 : e.deltaY;
+                applyView();
+            }
+        }, { passive: false });
+
+        wfNodes.addEventListener('dblclick', (e) => { if (e.target.closest('.wf-node') && !e.target.closest('.wf-check')) editTitle(); });
+        wfNodes.addEventListener('change', (e) => {
+            if (!e.target.classList.contains('wf-check')) return;
+            remember();
+            nodeById(e.target.closest('.wf-node').dataset.id).done = e.target.checked;
+            commit();
+        });
+
+        wfCanvas.addEventListener('keydown', (e) => {
+            if (e.target.closest('.wf-panel')) {
+                if (e.key === 'Escape') { select(null); wfCanvas.focus({ preventScroll: true }); }
+                return;
+            }
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
+            if (e.target.closest('.wf-tools, .wf-check')) return;
+            const focused = e.target.closest('.wf-node');
+            if (e.key === 'Escape') { select(null); return; }
+            if (focused && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                select({ type: 'node', id: focused.dataset.id });
+                editTitle();
+                return;
+            }
+            if (e.key === 'Delete' || e.key === 'Backspace') {
+                e.preventDefault();
+                if (focused) selected = { type: 'node', id: focused.dataset.id };
+                removeSelected();
+                return;
+            }
+            const move = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[e.key];
+            if (focused && move) {
+                e.preventDefault();
+                if (!e.repeat) remember();
+                const node = nodeById(focused.dataset.id);
+                node.x += move[0];
+                node.y += move[1];
+                commit();
+            }
+        });
+
+        /* ----- Edit panel ----- */
+        let textBefore = null;
+        wfPanel.addEventListener('focusin', (e) => { textBefore = e.target.dataset.field ? snapshot() : null; });
+        wfPanel.addEventListener('input', (e) => {
+            const field = e.target.dataset.field;
+            const node = selectedNode();
+            if (!field || !node) return;
+            if (textBefore) { remember(textBefore); textBefore = null; }
+            node[field] = e.target.value;
+            saveFlows();
+            renderNodes();
+        });
+        wfPanel.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.isComposing && e.target.matches('input[data-field]')) {
+                e.preventDefault();
+                select(null);
+                wfCanvas.focus({ preventScroll: true });
+            }
+        });
+        wfPanel.addEventListener('change', (e) => {
+            if (e.target.dataset.link === undefined) return;
+            const node = selectedNode();
+            const target = nodeById(e.target.value);
+            if (!node || !canConnect(node, target, e.target.dataset.link)) return;
+            remember();
+            connect(node, target, e.target.dataset.link);
+            commit();
+        });
+        wfPanel.addEventListener('click', (e) => {
+            const btn = e.target.closest('button');
+            if (!btn) return;
+            if (btn.dataset.panel === 'close') select(null);
+            if (btn.dataset.panel === 'delete') removeSelected();
+            if (btn.dataset.unlink) {
+                remember();
+                flow.edges = flow.edges.filter(edge => edge.id !== btn.dataset.unlink);
+                commit();
+            }
+        });
+
+        /* ----- Toolbars ----- */
+        el('wf-add').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-add]');
+            if (!btn) return;
+            remember();
+            const center = {
+                x: (wfCanvas.clientWidth / 2 - view.x) / view.scale - NODE_W / 2,
+                y: (wfCanvas.clientHeight / 2 - view.y) / view.scale - NODE_H / 2
+            };
+            const node = addNode(btn.dataset.add, center.x, center.y);
+            commit();
+            revealNode(node);
+            editTitle();
+        });
+        el('wf-undo').addEventListener('click', undo);
+        el('wf-tidy').addEventListener('click', tidy);
+        el('wf-fit').addEventListener('click', fitView);
+        el('wf-zoom-in').addEventListener('click', () => zoomAt(view.scale * 1.2));
+        el('wf-zoom-out').addEventListener('click', () => zoomAt(view.scale / 1.2));
+        el('wf-restart').addEventListener('click', () => {
+            remember();
+            flow.nodes.forEach(n => { n.done = false; });
+            commit();
+        });
+
+        const openFlow = (next) => {
+            flow = next;
+            selected = null;
+            undoStack = [];
+            el('wf-undo').disabled = true;
+            wfName.value = flow.title;
+            saveFlows();
+            renderBar();
+            renderFlow();
+            fitView();
+        };
+        wfSelect.addEventListener('change', () => openFlow(wfData.list.find(f => f.id === wfSelect.value)));
+        wfName.addEventListener('input', () => { flow.title = wfName.value; saveFlows(); renderBar(); });
+        el('wf-new').addEventListener('click', () => {
+            const next = makeFlow('New workflow');
+            wfData.list.push(next);
+            openFlow(next);
+            wfName.focus();
+            wfName.select();
+        });
+        el('wf-delete').addEventListener('click', () => {
+            if (!window.confirm(`Delete "${flow.title.trim() || 'Untitled'}"? This cannot be undone.`)) return;
+            wfData.list = wfData.list.filter(f => f !== flow);
+            if (!wfData.list.length) wfData.list.push(makeFlow('My workflow'));
+            openFlow(wfData.list[0]);
+        });
+
+        openFlow(flow);
     }
 
     // Flush any uncommitted edits when leaving or refreshing the page

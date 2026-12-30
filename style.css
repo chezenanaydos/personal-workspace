@@ -870,7 +870,8 @@ body.sidebar-collapsed .workspace-header::after {
         min-width: 100%;
         flex-direction: row;
         align-items: center;
-        justify-content: space-around;
+        justify-content: flex-start;
+        overflow-x: auto;
         padding: 0.5rem 0.75rem;
         border-right: none;
         border-top: 1px solid var(--color-border);
@@ -902,6 +903,10 @@ body.sidebar-collapsed .workspace-header::after {
     .nagivation-buttons ul {
         flex-direction: row;
         gap: 0.5rem;
+    }
+
+    nav > * {
+        flex-shrink: 0;
     }
 
     .navigation-buttons li a,
@@ -3421,6 +3426,410 @@ a.nav-logo {
 @media (max-width: 640px) {
     .db-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ==========================================================================
+   WORKFLOW SECTION
+   ========================================================================== */
+.wf-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: inherit;
+    background-color: var(--color-bg-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+}
+
+.wf-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.wf-bar .wf-select,
+.wf-bar .wf-name {
+    width: 190px;
+}
+
+.wf-progress {
+    margin-left: auto;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+}
+
+.wf-shell button:disabled {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.wf-canvas {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    outline: none;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    background-color: var(--color-bg-subtle);
+    background-image: radial-gradient(var(--color-border-hover) 1px, transparent 1px);
+}
+
+.wf-canvas:active {
+    cursor: grabbing;
+}
+
+.wf-world {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+}
+
+.wf-lines {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: visible;
+}
+
+.wf-lines marker path {
+    fill: var(--color-text-dim);
+}
+
+.wf-edge {
+    cursor: pointer;
+}
+
+.wf-edge-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 18;
+    pointer-events: stroke;
+}
+
+.wf-edge-line {
+    fill: none;
+    stroke: var(--color-text-dim);
+    stroke-width: 2;
+    pointer-events: none;
+}
+
+.wf-edge:hover .wf-edge-line,
+.wf-edge.is-selected .wf-edge-line,
+.wf-draft {
+    stroke: var(--color-primary);
+}
+
+.wf-draft {
+    stroke-dasharray: 6 5;
+}
+
+.wf-edge-remove circle {
+    fill: var(--color-accent-rose);
+}
+
+.wf-edge-remove path {
+    stroke: #ffffff;
+    stroke-width: 2;
+}
+
+.wf-node {
+    position: absolute;
+    width: 210px;
+    height: 96px;
+    padding: 0.65rem 0.85rem;
+    background-color: var(--color-bg-surface);
+    border: 1px solid var(--color-border-hover);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    outline: none;
+}
+
+.wf-node:focus-visible,
+.wf-node.is-selected {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-primary-glow);
+}
+
+.wf-node-kind {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.25rem;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+}
+
+.wf-node-kind i {
+    font-size: 1rem;
+}
+
+.wf-start .wf-node-kind i {
+    color: var(--color-accent-emerald);
+}
+
+.wf-step .wf-node-kind i {
+    color: var(--color-accent-cyan);
+}
+
+.wf-decision .wf-node-kind i {
+    color: var(--color-accent-amber);
+}
+
+.wf-end .wf-node-kind i {
+    color: var(--color-accent-rose);
+}
+
+.wf-check {
+    width: 17px;
+    height: 17px;
+    margin-left: auto;
+    accent-color: var(--color-accent-emerald);
+    cursor: pointer;
+}
+
+.wf-node-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--color-text-main);
+}
+
+.wf-node-title:has(+ .wf-node-detail) {
+    -webkit-line-clamp: 1;
+}
+
+.wf-decision .wf-node-title,
+.wf-decision .wf-node-detail {
+    padding-right: 1.5rem;
+}
+
+.wf-node-detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-xs);
+    line-height: 1.6;
+    color: var(--color-text-muted);
+}
+
+.wf-node.is-done .wf-node-title {
+    color: var(--color-text-muted);
+    text-decoration: line-through;
+}
+
+.wf-note {
+    background-color: color-mix(in srgb, var(--color-accent-amber) 14%, var(--color-bg-surface));
+    border-color: color-mix(in srgb, var(--color-accent-amber) 35%, var(--color-bg-surface));
+}
+
+.wf-note .wf-node-title {
+    font-weight: 400;
+    white-space: pre-line;
+}
+
+.wf-port {
+    position: absolute;
+    top: 50%;
+    right: -8px;
+    width: 15px;
+    height: 15px;
+    margin-top: -7.5px;
+    border: 2px solid var(--color-bg-surface);
+    border-radius: 50%;
+    background-color: var(--color-primary);
+    cursor: crosshair;
+}
+
+/* Larger area to grab than the visible dot */
+.wf-port::after {
+    content: '';
+    position: absolute;
+    inset: -9px;
+}
+
+.wf-port-yes {
+    top: 30%;
+}
+
+.wf-port-no {
+    top: 70%;
+}
+
+.wf-port em {
+    position: absolute;
+    right: 17px;
+    top: -3px;
+    font-size: var(--font-size-xs);
+    font-style: normal;
+    line-height: 17px;
+    color: var(--color-text-muted);
+}
+
+.wf-tools {
+    position: absolute;
+    top: 0.85rem;
+    left: 0.85rem;
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.25rem;
+    background-color: var(--color-bg-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+    cursor: default;
+}
+
+.wf-view {
+    top: auto;
+    bottom: 0.85rem;
+}
+
+.wf-tools button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-height: 30px;
+    padding: 0.3rem 0.6rem;
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--color-text-main);
+    cursor: pointer;
+}
+
+.wf-tools button:hover {
+    background-color: var(--color-bg-surface-hover);
+}
+
+.wf-tools button i {
+    font-size: 1rem;
+    color: var(--color-text-muted);
+}
+
+.wf-hint {
+    position: absolute;
+    top: 4rem;
+    left: 1rem;
+    max-width: calc(100% - 2rem);
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    pointer-events: none;
+}
+
+.wf-panel {
+    position: absolute;
+    top: 0.85rem;
+    right: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    width: 270px;
+    max-height: calc(100% - 1.7rem);
+    padding: 0.9rem;
+    overflow-y: auto;
+    background-color: var(--color-bg-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    font-size: var(--font-size-sm);
+    color: var(--color-text-main);
+    cursor: default;
+    touch-action: auto;
+}
+
+.wf-panel[hidden],
+.wf-hint[hidden] {
+    display: none;
+}
+
+.wf-panel-top,
+.wf-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.wf-panel label,
+.wf-links {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+}
+
+.wf-panel textarea {
+    resize: vertical;
+}
+
+.wf-link {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-main);
+}
+
+.wf-link span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.wf-link button {
+    padding: 0.2rem;
+    font-size: 1.1rem;
+    color: var(--color-text-muted);
+    cursor: pointer;
+}
+
+@media (max-width: 700px) {
+    #workflow {
+        height: auto;
+    }
+
+    .wf-bar .wf-select,
+    .wf-bar .wf-name {
+        flex: 1 1 130px;
+        width: auto;
+        min-width: 0;
+    }
+
+    .wf-canvas {
+        flex: none;
+        height: 70vh;
+        min-height: 460px;
+    }
+
+    .wf-tools button {
+        padding: 0.3rem 0.4rem;
+    }
+
+    #wf-add button i {
+        display: none;
+    }
+
+    .wf-panel {
+        top: auto;
+        right: 0.5rem;
+        bottom: 0.5rem;
+        left: 0.5rem;
+        width: auto;
+        max-height: 60%;
     }
 }
 

@@ -118,6 +118,12 @@
                             <span>Day Planner</span>
                         </a>
                     </li>
+                    <li>
+                        <a href="#workflow">
+                            <i class="bx bx-git-branch"></i>
+                            <span>Workflow</span>
+                        </a>
+                    </li>
                 </ul>
             </div>
 
@@ -864,6 +870,47 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- =============================================
+                     WORKFLOW SECTION (canvas of connected steps)
+                     ============================================= -->
+                <section id="workflow" class="ws-section" style="display: none;">
+                    <div class="wf-shell">
+                        <div class="wf-bar">
+                            <select id="wf-select" class="fin-input wf-select" aria-label="Open workflow"></select>
+                            <input type="text" id="wf-name" class="fin-input wf-name" aria-label="Workflow name"
+                                placeholder="Workflow name" autocomplete="off">
+                            <button type="button" class="btn btn-secondary" id="wf-new"><i class="bx bx-plus"></i> New</button>
+                            <button type="button" class="btn-icon" id="wf-delete" title="Delete workflow"
+                                aria-label="Delete workflow"><i class="bx bx-trash"></i></button>
+                            <span class="wf-progress" id="wf-progress" role="status"></span>
+                            <button type="button" class="btn btn-secondary" id="wf-restart">Clear checks</button>
+                        </div>
+                        <div class="wf-canvas" id="wf-canvas">
+                            <div class="wf-world" id="wf-world">
+                                <svg class="wf-lines" id="wf-lines" aria-hidden="true"></svg>
+                                <div id="wf-nodes"></div>
+                            </div>
+                            <div class="wf-tools" id="wf-add" role="group" aria-label="Add to workflow">
+                                <button type="button" data-add="start"><i class="bx bx-play"></i> Start</button>
+                                <button type="button" data-add="step"><i class="bx bx-check-square"></i> Step</button>
+                                <button type="button" data-add="decision"><i class="bx bx-git-branch"></i> Decision</button>
+                                <button type="button" data-add="note"><i class="bx bx-note"></i> Note</button>
+                                <button type="button" data-add="end"><i class="bx bx-flag"></i> End</button>
+                            </div>
+                            <p class="wf-hint" id="wf-hint">Click a dot to add the next step, or drag it to another card to connect them.</p>
+                            <div class="wf-tools wf-view" role="group" aria-label="Canvas view">
+                                <button type="button" id="wf-undo">Undo</button>
+                                <button type="button" id="wf-tidy">Tidy</button>
+                                <button type="button" id="wf-fit">Fit</button>
+                                <button type="button" id="wf-zoom-out" aria-label="Zoom out">&minus;</button>
+                                <span id="wf-zoom">100%</span>
+                                <button type="button" id="wf-zoom-in" aria-label="Zoom in">+</button>
+                            </div>
+                            <aside class="wf-panel" id="wf-panel" aria-label="Edit card" hidden></aside>
+                        </div>
+                    </div>
+                </section>
 
                 <!-- =============================================
                      DIARIES SECTION (ideas and stories notebook)
