@@ -30,6 +30,155 @@
 
 <body>
 
+    <!-- Dynamic Island (floating timer pill, top center) -->
+    <div class="dynamic-island" id="dynamic-island" data-state="idle" data-mode="timer"
+        data-panel="timer" data-view="timer" role="region" aria-label="Dynamic Island">
+        <span class="island-indicator" aria-hidden="true"></span>
+        <span class="island-title" id="island-title">Timer</span>
+        <div class="timer-widget" id="timer-widget">
+            <div class="timer-display-group">
+                <span class="timer-display" id="timer-display" role="textbox" tabindex="0"
+                    aria-label="Timer duration. Click hours, minutes, or seconds to edit that part, then type digits."
+                    aria-readonly="false"><span class="timer-part"><span class="timer-digit"
+                            data-index="0">0</span><span class="timer-digit" data-index="1">0</span></span><span
+                        class="timer-colon">:</span><span class="timer-part"><span class="timer-digit"
+                            data-index="2">0</span><span class="timer-digit" data-index="3">0</span></span><span
+                        class="timer-colon">:</span><span class="timer-part"><span class="timer-digit"
+                            data-index="4">0</span><span class="timer-digit" data-index="5">0</span></span><span
+                        class="timer-caret" aria-hidden="true"></span></span>
+            </div>
+            <div class="timer-actions">
+                <button class="timer-btn" id="timer-start" title="Start Timer"><i class="bx bx-play"></i></button>
+                <button class="timer-btn" id="timer-pause" title="Pause Timer" style="display:none"><i
+                        class="bx bx-pause"></i></button>
+                <button class="timer-btn" id="timer-reset" title="Reset Timer"><i class="bx bx-undo"></i></button>
+                <button class="timer-btn timer-btn-alarm" id="timer-alarm-toggle" title="Alarm Off">
+                    <i class="bx bx-bell-slash"></i></button>
+            </div>
+            <div class="island-modes" id="island-modes" role="group" aria-label="Timer mode">
+                <button type="button" class="island-mode" data-mode="timer">Timer</button>
+                <button type="button" class="island-mode" data-mode="pomodoro">Pomodoro</button>
+                <button type="button" class="island-mode" data-mode="stopwatch">Stopwatch</button>
+            </div>
+            <div class="island-confirm" id="island-confirm" role="group" aria-label="Confirm mode change" hidden>
+                <span id="island-confirm-text"></span>
+                <button type="button" class="island-pill-btn" id="island-confirm-keep">Keep</button>
+                <button type="button" class="island-pill-btn is-danger" id="island-confirm-switch">Stop</button>
+            </div>
+            <div class="island-rounds" id="island-rounds" role="img"></div>
+        </div>
+
+        <!-- What the closed island shows instead of the timer -->
+        <div class="island-glance" id="island-glance">
+            <input type="checkbox" class="island-tick" id="island-glance-tick" hidden>
+            <button type="button" class="island-glance-main" id="island-glance-main">
+                <span class="island-glance-icon" id="island-glance-icon" aria-hidden="true"></span>
+                <span class="island-glance-text">
+                    <span class="island-glance-short" id="island-glance-short"></span>
+                    <span class="island-glance-full" id="island-glance-full">
+                        <span class="island-glance-title" id="island-glance-title"></span>
+                        <span class="island-glance-note" id="island-glance-note"></span>
+                    </span>
+                </span>
+            </button>
+        </div>
+
+        <!-- Second line: notifications -->
+        <div class="island-panel island-notifs" id="island-notifs">
+            <ul class="island-notif-list" id="island-notif-list"></ul>
+            <p class="island-empty" id="island-notif-empty">No notifications</p>
+            <button type="button" class="island-pill-btn island-clear-btn" id="island-notif-clear">Clear all</button>
+        </div>
+
+        <!-- Third line: today's blocks from Day Planner -->
+        <div class="island-panel island-today" id="island-today">
+            <ul class="island-today-list" id="island-today-list"></ul>
+            <p class="island-empty" id="island-today-empty" hidden></p>
+        </div>
+
+        <!-- Fourth line: clipboard shelf -->
+        <div class="island-panel island-shelf" id="island-shelf">
+            <ul class="island-shelf-list" id="island-shelf-list"></ul>
+            <p class="island-empty" id="island-shelf-empty">Paste text, a link or an image to keep it here</p>
+            <div class="island-shelf-bar">
+                <button type="button" class="island-pill-btn" id="island-shelf-paste">Paste</button>
+                <span class="island-shelf-status" id="island-shelf-status" role="status"></span>
+            </div>
+        </div>
+
+        <!-- Fifth line: island settings, one group per icon -->
+        <div class="island-panel island-settings" id="island-settings">
+            <div class="island-settings-tabs" id="island-settings-tabs" role="group" aria-label="Settings groups">
+                <button type="button" data-group="general" title="General" aria-label="General"><i class="bx bx-cog"></i></button>
+                <button type="button" data-group="pomodoro" title="Pomodoro" aria-label="Pomodoro"><i class="bx bx-timer"></i></button>
+                <button type="button" data-group="alarm" title="Alarm" aria-label="Alarm"><i class="bx bx-volume-full"></i></button>
+                <button type="button" data-group="notify" title="Notifications" aria-label="Notifications"><i class="bx bx-bell"></i></button>
+                <button type="button" data-group="today" title="Today" aria-label="Today"><i class="bx bx-calendar-check"></i></button>
+            </div>
+            <div class="island-settings-group" data-group="general">
+                <label>When closed, show
+                    <select data-setting="closedView">
+                        <option value="last">Last used</option>
+                        <option value="timer">Timer</option>
+                        <option value="today">Today</option>
+                    </select>
+                </label>
+                <label>Notification shake <input type="checkbox" class="island-switch" data-setting="notifShake"></label>
+            </div>
+            <div class="island-settings-group" data-group="pomodoro" hidden>
+                <label>Focus (min) <input type="number" data-setting="focus" min="1" max="180" inputmode="numeric"></label>
+                <label>Short break (min) <input type="number" data-setting="short" min="1" max="60" inputmode="numeric"></label>
+                <label>Long break (min) <input type="number" data-setting="long" min="1" max="120" inputmode="numeric"></label>
+                <label>Rounds <input type="number" data-setting="rounds" min="1" max="8" inputmode="numeric"></label>
+                <label>Auto-start next round <input type="checkbox" class="island-switch" data-setting="autoStart"></label>
+            </div>
+            <div class="island-settings-group" data-group="alarm" hidden>
+                <label>Sound
+                    <select data-setting="sound">
+                        <option value="classic">Classic</option>
+                        <option value="chime">Chime</option>
+                        <option value="soft">Soft</option>
+                        <option value="digital">Digital</option>
+                    </select>
+                </label>
+                <label>Volume <input type="range" data-setting="volume" min="0" max="100" step="5"></label>
+                <p class="island-hint" id="island-muted-hint" hidden>Site sound is muted.</p>
+            </div>
+            <div class="island-settings-group" data-group="notify" hidden>
+                <label>Finished timers <input type="checkbox" class="island-switch" data-setting="notifyTimer"></label>
+                <label>Day Planner blocks <input type="checkbox" class="island-switch" data-setting="notifyPlanner"></label>
+                <label>Client deadlines <input type="checkbox" class="island-switch" data-setting="notifyClients"></label>
+                <label>Windows pop-ups <input type="checkbox" class="island-switch" data-setting="popups"></label>
+                <p class="island-hint" id="island-popup-hint" role="status" hidden></p>
+            </div>
+            <div class="island-settings-group" data-group="today" hidden>
+                <label>Hide ticked blocks <input type="checkbox" class="island-switch" data-setting="hideTicked"></label>
+            </div>
+        </div>
+
+        <!-- Menu lines: three that act as one button while closed, five while open -->
+        <div class="island-rail" id="island-rail" title="Menu">
+            <button type="button" class="island-tab" data-panel="timer"><span class="island-menu-line"></span></button>
+            <button type="button" class="island-tab" data-panel="notifications"><span class="island-menu-line"></span></button>
+            <button type="button" class="island-tab" data-panel="today"><span class="island-menu-line"></span></button>
+            <button type="button" class="island-tab is-extra" data-panel="clipboard"><span class="island-menu-line"></span></button>
+            <button type="button" class="island-tab is-extra" data-panel="settings"><span class="island-menu-line"></span></button>
+        </div>
+        <span class="island-count" id="island-count" aria-hidden="true"></span>
+    </div>
+
+    <!-- Lines pulled out of the island: small pills in the top bar, and the panel that opens under them -->
+    <div class="island-dock" id="island-dock">
+        <div class="island-zone" id="island-zone-left" aria-hidden="true"></div>
+        <div class="island-zone" id="island-zone-right" aria-hidden="true"></div>
+    </div>
+    <div class="dynamic-island island-card is-wide is-expanded" id="island-card" data-panel="" role="region" hidden>
+        <span class="island-indicator" aria-hidden="true"></span>
+        <span class="island-title" id="island-card-title"></span>
+        <button type="button" class="island-card-close" id="island-card-close" title="Close"
+            aria-label="Close"><i class="bx bx-x"></i></button>
+    </div>
+
     <!-- Top Header Bar -->
     <header class="workspace-header">
         <div class="header-left">
@@ -55,31 +204,6 @@
             <!-- Page Title -->
             <div class="header-title-group">
                 <h1 id="page-title">Workspace</h1>
-            </div>
-        </div>
-
-        <!-- Timer Widget -->
-        <div class="header-actions">
-            <div class="timer-widget" id="timer-widget">
-                <div class="timer-display-group">
-                    <span class="timer-display" id="timer-display" role="textbox" tabindex="0"
-                        aria-label="Timer duration. Click hours, minutes, or seconds to edit that part, then type digits."
-                        aria-readonly="false"><span class="timer-part"><span class="timer-digit"
-                                data-index="0">0</span><span class="timer-digit" data-index="1">0</span></span><span
-                            class="timer-colon">:</span><span class="timer-part"><span class="timer-digit"
-                                data-index="2">0</span><span class="timer-digit" data-index="3">0</span></span><span
-                            class="timer-colon">:</span><span class="timer-part"><span class="timer-digit"
-                                data-index="4">0</span><span class="timer-digit" data-index="5">0</span></span><span
-                            class="timer-caret" aria-hidden="true"></span></span>
-                </div>
-                <div class="timer-actions">
-                    <button class="timer-btn" id="timer-start" title="Start Timer"><i class="bx bx-play"></i></button>
-                    <button class="timer-btn" id="timer-pause" title="Pause Timer" style="display:none"><i
-                            class="bx bx-pause"></i></button>
-                    <button class="timer-btn" id="timer-reset" title="Reset Timer"><i class="bx bx-undo"></i></button>
-                    <button class="timer-btn timer-btn-alarm" id="timer-alarm-toggle" title="Alarm Off">
-                        <i class="bx bx-bell-slash"></i></button>
-                </div>
             </div>
         </div>
     </header>
@@ -169,6 +293,12 @@
                         <a href="#other-links">
                             <i class="bx bx-link-alt"></i>
                             <span>Other Links</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#import-data">
+                            <i class="bx bx-arrow-to-bottom"></i>
+                            <span>Import data</span>
                         </a>
                     </li>
                 </ul>
@@ -660,7 +790,7 @@
                 <section id="day-planner" class="ws-section" style="display: none;">
                     <div class="dp-container">
 
-                        <!-- Main Grid: Left 62% Timeline / Schedule, Right 38% Priorities + Habits + Scratchpad -->
+                        <!-- Main Grid: Left 62% Timeline / Schedule, Right 38% Tasks + Quick Blocks + Client Requests -->
                         <div class="dp-grid">
 
                             <!-- LEFT COLUMN: Time Blocks Timeline -->
@@ -668,62 +798,49 @@
                                 <div class="ws-card dp-schedule-card">
                                     <div class="ws-card-header">
                                         <div>
-                                            <span class="ws-card-title"><i class="bx bx-time-five"></i> Daily Timeline
+                                            <span class="ws-card-title"><i class="bx bx-timer"></i> Daily Timeline
                                                 &amp; Time Blocks</span>
                                             <p class="dp-date-display" id="dp-date-display"></p>
                                         </div>
-                                        <div class="dp-progress-wrap">
-                                            <span class="dp-progress-text" id="dp-progress-text">0 of 0 completed
-                                                (0%)</span>
-                                            <div class="dp-progress-bar">
-                                                <div class="dp-progress-fill" id="dp-progress-fill" style="width: 0%;">
-                                                </div>
-                                            </div>
-                                            <button type="button" class="btn-icon ws-btn-sm" id="dp-reset-btn"
-                                                title="Start fresh day (uncheck everything)" aria-label="Start fresh day">
-                                                <i class="bx bx-refresh-cw"></i>
+                                        <div class="dp-day-controls">
+                                            <div class="dp-days" id="dp-days" role="group" aria-label="Day of the week"></div>
+                                            <button type="button" class="btn-icon ws-btn-sm dp-days-toggle" id="dp-days-toggle">
+                                                <i class="bx bx-calendar-week"></i>
                                             </button>
                                         </div>
                                     </div>
 
                                     <!-- Custom Day Templates Bar -->
                                     <div class="dp-templates-bar" id="dp-templates-bar">
-                                        <div class="dp-template-tabs" id="dp-template-tabs" role="tablist" aria-label="Day planner templates">
-                                            <!-- Template tabs injected by script.js -->
+                                        <div class="dp-tpl-picker" id="dp-tpl-picker">
+                                            <button type="button" class="dp-tpl-current" id="dp-tpl-current" aria-expanded="false" aria-controls="dp-tpl-menu">
+                                                <span class="dp-tpl-tab-label" id="dp-tpl-current-name">Custom</span>
+                                                <i class="bx bx-chevron-down"></i>
+                                            </button>
+                                            <div class="dp-tpl-menu" id="dp-tpl-menu" hidden>
+                                                <div class="dp-template-tabs" id="dp-template-tabs" role="group" aria-label="Day planner templates">
+                                                    <!-- Templates injected by script.js -->
+                                                </div>
+                                            </div>
                                         </div>
-                                        <div class="dp-template-controls">
+                                        <div class="dp-template-controls" id="dp-template-controls" hidden>
                                             <form class="dp-new-tpl-form" id="dp-new-tpl-form" style="display: none;">
                                                 <input type="text" class="dp-new-tpl-input" id="dp-new-tpl-input" placeholder="Template name..." maxlength="32" aria-label="New template name">
-                                                <button type="submit" class="btn btn-primary dp-tpl-mini-btn" title="Create template">
+                                                <button type="submit" class="btn btn-primary dp-tpl-mini-btn" title="Save" aria-label="Save">
                                                     <i class="bx bx-check"></i>
                                                 </button>
-                                                <button type="button" class="btn btn-secondary dp-tpl-mini-btn" id="dp-new-tpl-cancel" title="Cancel">
+                                                <button type="button" class="btn btn-secondary dp-tpl-mini-btn" id="dp-new-tpl-cancel" title="Cancel" aria-label="Cancel">
                                                     <i class="bx bx-x"></i>
                                                 </button>
                                             </form>
-                                            <button type="button" class="dp-new-tpl-btn" id="dp-new-template-btn" title="Create a new template">
-                                                <i class="bx bx-plus"></i> <span>New Template</span>
+                                            <button type="button" class="dp-new-tpl-btn" id="dp-new-template-btn" title="Save these blocks as a new template">
+                                                Save template
                                             </button>
                                         </div>
+                                        <button type="button" class="dp-clear-day-btn" id="dp-clear-day-btn" title="Remove all blocks from this day">Clear day</button>
                                     </div>
 
-                                    <!-- Inline Prompt: Ask whether to auto-adjust following block times -->
-                                    <div class="dp-time-adjust-prompt" id="dp-time-adjust-prompt" style="display: none;" role="status" aria-live="polite">
-                                        <div class="dp-adjust-msg">
-                                            <i class="bx bx-time-five"></i>
-                                            <span id="dp-adjust-text">Time changed. Adjust the following time blocks?</span>
-                                        </div>
-                                        <div class="dp-adjust-actions">
-                                            <button type="button" class="btn btn-primary dp-adjust-btn" id="dp-adjust-yes-btn">
-                                                <i class="bx bx-check"></i> Adjust Following
-                                            </button>
-                                            <button type="button" class="btn btn-secondary dp-adjust-btn" id="dp-adjust-no-btn">
-                                                Keep Same
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <!-- Undo Bar: shown after confirming time cascade -->
+                                    <!-- Undo Bar: shown after "Adjust following" -->
                                     <div class="dp-time-adjust-prompt dp-time-undo-prompt" id="dp-time-undo-prompt" style="display: none;" role="status" aria-live="polite">
                                         <div class="dp-adjust-msg">
                                             <i class="bx bx-check-circle"></i>
@@ -762,65 +879,47 @@
                                 </div>
                             </div>
 
-                            <!-- RIGHT COLUMN: Draggables, Big 3, Habits, Scratchpad -->
+                            <!-- RIGHT COLUMN: Tasks, Quick Blocks, Client Requests -->
                             <div class="dp-col-sidebar">
 
-                                <!-- Card 0: Draggable Activities Bank -->
+                                <!-- Card 0: Open tasks from the Kanban board -->
+                                <div class="ws-card dp-card dp-tasks-card">
+                                    <div class="ws-card-header">
+                                        <span class="ws-card-title"><i class="bx bx-columns"></i> Tasks</span>
+                                        <span class="dp-drag-tip">From your Kanban board</span>
+                                    </div>
+                                    <div class="dp-tasks-list" id="dp-tasks-list">
+                                        <!-- Injected by script.js -->
+                                    </div>
+                                </div>
+
+                                <!-- Card 1: Quick Blocks (draggable) -->
                                 <div class="ws-card dp-card dp-draggables-card">
                                     <div class="ws-card-header">
-                                        <span class="ws-card-title"><i class="bx bx-move"></i> Activities</span>
+                                        <span class="ws-card-title"><i class="bx bx-move"></i> Quick Blocks</span>
                                         <span class="dp-drag-tip">Drag onto a time slot</span>
                                     </div>
                                     <form class="dp-draggable-add-form" id="dp-draggable-add-form">
                                         <input type="text" class="dp-input dp-draggable-input" id="dp-draggable-input"
-                                            placeholder="Add draggable activity..." aria-label="New draggable activity" required>
-                                        <button type="submit" class="btn btn-primary dp-draggable-add-btn" title="Add activity">
+                                            placeholder="Add a quick block..." aria-label="New quick block" required>
+                                        <button type="submit" class="btn btn-primary dp-draggable-add-btn" title="Add quick block">
                                             <i class="bx bx-plus"></i> <span>Add</span>
                                         </button>
                                     </form>
                                     <div class="dp-draggables-list" id="dp-draggables-list">
-                                        <!-- Draggable activity chips injected by script.js -->
+                                        <!-- Quick block chips injected by script.js -->
                                     </div>
                                 </div>
 
-                                <!-- Card 1: Today's Big 3 Priorities -->
-                                <div class="ws-card dp-card dp-big3-card">
+                                <!-- Card 2: Open requests from the Client Manager -->
+                                <div class="ws-card dp-card dp-requests-card">
                                     <div class="ws-card-header">
-                                        <span class="ws-card-title"><i class="bx bx-target-lock"></i> Top 3
-                                            Priorities</span>
-                                        <span class="dp-badge-focus">Must-Win</span>
+                                        <span class="ws-card-title"><i class="bx bx-user"></i> Client Requests</span>
+                                        <span class="dp-drag-tip">From Client Manager</span>
                                     </div>
-                                    <p class="dp-card-intro">If you only achieve 3 things today, what must they be?</p>
-                                    <div class="dp-big3-list" id="dp-big3-list">
+                                    <div class="dp-requests-list" id="dp-requests-list">
                                         <!-- Injected by script.js -->
                                     </div>
-                                </div>
-
-                                <!-- Card 2: Morning Routine & Daily Habits -->
-                                <div class="ws-card dp-card dp-habits-card">
-                                    <div class="ws-card-header">
-                                        <span class="ws-card-title"><i class="bx bx-check-circle"></i> Daily Habits
-                                            &amp; Routine</span>
-                                        <button type="button" class="btn-icon ws-btn-sm" id="dp-add-habit-btn"
-                                            title="Add a custom habit">
-                                            <i class="bx bx-plus"></i>
-                                        </button>
-                                    </div>
-                                    <div class="dp-habits-list" id="dp-habits-list">
-                                        <!-- Injected by script.js -->
-                                    </div>
-                                </div>
-
-                                <!-- Card 3: Daily Scratchpad -->
-                                <div class="ws-card dp-card dp-scratchpad-card">
-                                    <div class="ws-card-header">
-                                        <span class="ws-card-title"><i class="bx bx-notepad"></i> Day Scratchpad</span>
-                                        <span class="dp-autosave-indicator" id="dp-autosave-indicator"><i
-                                                class="bx bx-check"></i> Auto-saved</span>
-                                    </div>
-                                    <textarea class="dp-scratchpad" id="dp-scratchpad"
-                                        placeholder="Quick ideas, reminders, notes as your day unfolds..."
-                                        rows="4"></textarea>
                                 </div>
 
                             </div>
@@ -837,7 +936,7 @@
                 <div class="pm-modal-overlay" id="dp-wheel-modal" style="display: none;">
                     <div class="pm-modal-dialog dp-wheel-dialog">
                         <div class="pm-modal-header">
-                            <h3><i class="bx bx-time-five"></i> Pick Time Range</h3>
+                            <h3><i class="bx bx-timer"></i> Pick Time Range</h3>
                             <button type="button" class="btn-icon ws-btn-sm" id="dp-wheel-close-btn" title="Close" aria-label="Close">
                                 <i class="bx bx-x"></i>
                             </button>
@@ -872,6 +971,42 @@
                         <div class="pm-modal-footer">
                             <button type="button" class="btn btn-secondary" id="dp-wheel-cancel-btn">Cancel</button>
                             <button type="button" class="btn btn-primary" id="dp-wheel-apply-btn">Set Time</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Asked before clearing a day -->
+                <div class="pm-modal-overlay" id="dp-clear-modal" style="display: none;">
+                    <div class="pm-modal-dialog dp-overlap-dialog" role="alertdialog" aria-modal="true" aria-labelledby="dp-clear-title" aria-describedby="dp-clear-text">
+                        <div class="pm-modal-header">
+                            <h3 id="dp-clear-title"></h3>
+                        </div>
+                        <div class="dp-overlap-body">
+                            <p id="dp-clear-text"></p>
+                        </div>
+                        <div class="pm-modal-footer">
+                            <button type="button" class="btn btn-secondary" id="dp-clear-cancel-btn">Cancel</button>
+                            <button type="button" class="btn btn-primary" id="dp-clear-yes-btn">Yes, clear</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Asked before saving a time that overlaps another block -->
+                <div class="pm-modal-overlay" id="dp-overlap-modal" style="display: none;">
+                    <div class="pm-modal-dialog dp-overlap-dialog" role="alertdialog" aria-modal="true" aria-labelledby="dp-overlap-title" aria-describedby="dp-overlap-text">
+                        <div class="pm-modal-header">
+                            <h3 id="dp-overlap-title"><i class="bx bx-timer"></i> These times overlap</h3>
+                            <button type="button" class="btn-icon ws-btn-sm" id="dp-overlap-close-btn" title="Close without saving" aria-label="Close without saving">
+                                <i class="bx bx-x"></i>
+                            </button>
+                        </div>
+                        <div class="dp-overlap-body">
+                            <p id="dp-overlap-text"></p>
+                            <div class="dp-overlap-moves" id="dp-overlap-moves"></div>
+                        </div>
+                        <div class="pm-modal-footer">
+                            <button type="button" class="btn btn-secondary" id="dp-overlap-save-btn">Save anyway</button>
+                            <button type="button" class="btn btn-primary" id="dp-overlap-adjust-btn">Adjust following</button>
                         </div>
                     </div>
                 </div>
@@ -1300,6 +1435,11 @@
                         </div>
                     </div>
                 </section>
+
+                <!-- =============================================
+                     IMPORT DATA SECTION (blank for now)
+                     ============================================= -->
+                <section id="import-data" class="ws-section" style="display: none;"></section>
 
 
 

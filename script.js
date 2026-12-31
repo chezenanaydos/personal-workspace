@@ -3,7 +3,7 @@
  * Zen Space — script.js
  * 1. Sidebar Toggle (brand/icon swap)
  * 2. Navigation Active Link Switching
- * 3. Timer Widget (countdown + alarm)
+ * 3. Dynamic Island (timer modes, notifications, settings)
  * 4. Notepad (auto-save localStorage)
  * 5. Task Manager
  */
@@ -34,6 +34,8 @@ document.addEventListener('DOMContentLoaded', () => {
         'zen_theme',
         'zen_sound_muted',
         'zen_timer_state',
+        'zen_island_settings',
+        'zen_island_notifs',
         'zen_typing_config',
         'zen_typing_pbs',
         'zen_typing_history',
@@ -199,54 +201,504 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     /* =========================================================
-       3. TIMER WIDGET (with saved inputs, alarm & remaining state)
+       3. DYNAMIC ISLAND (timer modes, notifications, today, clipboard, settings)
        ========================================================= */
     const timerDisplay   = document.getElementById('timer-display');
     const timerStartBtn  = document.getElementById('timer-start');
     const timerPauseBtn  = document.getElementById('timer-pause');
     const timerResetBtn  = document.getElementById('timer-reset');
     const timerAlarmBtn  = document.getElementById('timer-alarm-toggle');
+    const dynamicIsland  = document.getElementById('dynamic-island');
 
-    if (timerDisplay) {
+    if (timerDisplay && dynamicIsland) {
+        const islandTitle   = document.getElementById('island-title');
+        const islandRail    = document.getElementById('island-rail');
+        const islandTabs    = Array.from(islandRail.querySelectorAll('.island-tab[data-panel]'));
+        const islandModes   = document.getElementById('island-modes');
+        const islandRounds  = document.getElementById('island-rounds');
+        const islandConfirm = document.getElementById('island-confirm');
+        const PANEL_NAMES   = { timer: 'Timer', notifications: 'Notifications', today: 'Today', clipboard: 'Clipboard', settings: 'Settings' };
+        const MODE_NAMES    = { timer: 'Timer', pomodoro: 'Pomodoro', stopwatch: 'Stopwatch' };
+        const PHASE_NAMES   = { focus: 'Focus', short: 'Short break', long: 'Long break' };
+
+        const SETTING_LIMITS = { focus: [1, 180], short: [1, 60], long: [1, 120], rounds: [1, 8], volume: [0, 100] };
+        const islandSettings = {
+            focus: 25, short: 5, long: 15, rounds: 4, autoStart: false,
+            sound: 'classic', volume: 50,
+            notifyTimer: true, notifyPlanner: true, notifyClients: true, popups: false,
+            hideTicked: false,
+            closedView: 'last', lastView: 'timer', notifShake: true,
+            place: 'center', out: [],
+            ...safeGetJSON('zen_island_settings', {})
+        };
+
+        let timerMode        = 'timer';
         let timerInterval    = null;
-        let timerRemaining   = 0;
+        let timerWorker      = null;
+        let timerRemaining   = 0;       // Timer and Pomodoro: seconds left while running or paused
+        let timerEndAt       = null;
+        let stopwatchMs      = 0;       // Stopwatch: time counted before the last pause
+        let stopwatchFrom    = null;    // Stopwatch: when the current run started
+        let pomoPhase        = 'focus';
+        let pomoRound        = 1;
+        let pendingMode      = null;
         let timerAlarmOn     = false;
         let timerAlarmFiring = false;
-        let timerEndAt       = null;
         let audioCtx         = null;
         let timerDigits      = '000000';
         let caretIndex       = 6;
 
-        function getAudioCtx() {
-            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-            return audioCtx;
+        let menuOpen         = false;
+        let menuStep         = null;    // Pending step of the open/close animation
+
+        let pageReady        = false;   // Day Planner data is set up further down the page
+        let viewKey          = '';      // What the closed island shows right now
+        let viewStep         = null;
+        let alertNotif       = null;    // The notification showing on the closed island
+        let alertTimer       = null;
+        const alertQueue     = [];
+
+        const isExpanded = () => menuOpen;
+        let dockOn           = false;   // Wide enough to pull lines out of the island
+        let cardPanel        = null;    // The pulled-out line whose panel is open
+        const isShowing = (panel) => cardPanel === panel || (menuOpen && dynamicIsland.dataset.panel === panel);
+        const isOut = (panel) => dockOn && islandSettings.out.some(entry => entry.panel === panel);
+        // A pulled-out timer only comes back to the island while its alarm rings
+        const isTimerHere = () => !isOut('timer') || (timerAlarmFiring && cardPanel !== 'timer');
+
+        /* ---- Island state and menu ---- */
+
+        function timerState() {
+            if (timerAlarmFiring) return 'alarm';
+            if (timerInterval) return 'running';
+            return timerRemaining > 0 || stopwatchMs > 0 ? 'paused' : 'idle';
         }
 
-        function playBeep(freq, dur) {
-            if (isSoundMuted) return;
+        function timerTitle() {
+            if (timerMode !== 'pomodoro') return MODE_NAMES[timerMode];
+            return pomoPhase === 'focus'
+                ? 'Focus ' + pomoRound + ' of ' + Math.max(pomoRound, islandSettings.rounds)
+                : PHASE_NAMES[pomoPhase];
+        }
+
+        // Mirrors the timer state onto the floating dynamic island:
+        // idle (compact) | running | paused | alarm (island stays open while active)
+        function syncIsland() {
+            const state = isTimerHere() ? timerState() : 'idle';
+            dynamicIsland.dataset.state = state;
+            card.dataset.state = cardPanel === 'timer' ? timerState() : 'idle';
+            card.dataset.mode = timerMode;
+            cardTitle.textContent = cardPanel === 'timer' ? timerTitle() : PANEL_NAMES[cardPanel] || '';
+            dynamicIsland.dataset.mode = timerMode;
+            dynamicIsland.classList.toggle('is-active', state !== 'idle' || Boolean(alertNotif));
+
+            const panel = dynamicIsland.dataset.panel;
+            islandTitle.textContent = panel === 'timer' ? timerTitle() : PANEL_NAMES[panel];
+
+            islandModes.querySelectorAll('.island-mode').forEach(btn => {
+                btn.setAttribute('aria-pressed', String(btn.dataset.mode === timerMode));
+            });
+            const editable = timerMode === 'timer';
+            timerDisplay.tabIndex = editable ? 0 : -1;
+            timerDisplay.setAttribute('aria-readonly', String(!editable));
+            renderRounds();
+            syncView();
+        }
+
+        function renderRounds() {
+            const done = pomoPhase === 'focus' ? pomoRound - 1 : pomoRound;
+            const total = Math.max(pomoRound, islandSettings.rounds);
+            islandRounds.innerHTML = '';
+            for (let i = 0; i < total; i++) {
+                const dot = document.createElement('span');
+                if (i < done) dot.className = 'is-done';
+                else if (i === done && pomoPhase === 'focus') dot.className = 'is-current';
+                islandRounds.appendChild(dot);
+            }
+            islandRounds.setAttribute('aria-label', `${done} of ${total} rounds done`);
+        }
+
+        // The menu slides out to the sides and then drops down. Closing runs the same way back:
+        // up, then in. The CSS transitions for each step last about as long as these delays.
+        const MENU_SIDES_MS = 230;
+        const MENU_UP_MS    = 230;
+
+        function animateMenu(open) {
+            const classes = dynamicIsland.classList;
+            clearTimeout(menuStep);
+            classes.remove('is-closing', 'is-narrowing');
+            if (open) {
+                classes.add('is-pinned', 'is-wide');
+                if (!classes.contains('is-expanded')) {
+                    menuStep = setTimeout(() => classes.add('is-expanded'), MENU_SIDES_MS);
+                }
+                return;
+            }
+            const slideIn = () => {
+                classes.remove('is-expanded', 'is-closing', 'is-wide', 'is-pinned');
+                classes.add('is-narrowing');
+                dynamicIsland.dataset.panel = 'timer';
+                syncIsland();
+                menuStep = setTimeout(() => classes.remove('is-narrowing'), 300);
+            };
+            if (!classes.contains('is-expanded')) { slideIn(); return; }
+            classes.add('is-closing');
+            menuStep = setTimeout(slideIn, MENU_UP_MS);
+        }
+
+        // panel: 'timer' | 'notifications' | 'today' | 'clipboard' | 'settings', or null to close the menu
+        function openPanel(panel) {
+            if (panel && isOut(panel)) { openCard(panel); return; }
+            if (panel) closeCard();
+            const wasOpen = menuOpen;
+            menuOpen = Boolean(panel);
+            if (wasOpen && !panel) {
+                // The closed island keeps showing the panel it was left on, except Settings
+                const left = dynamicIsland.dataset.panel;
+                if (left !== 'settings' && left !== islandSettings.lastView) {
+                    islandSettings.lastView = left;
+                    safeSetJSON('zen_island_settings', islandSettings);
+                }
+                queueAlerts();
+            }
+            if (panel) endAlert();
+            if (panel) dynamicIsland.dataset.panel = panel;
+            hideModeConfirm();
+            if (panel === 'notifications') {
+                renderNotifs();
+                markNotifsRead();
+            }
+            if (panel === 'settings') renderSettings();
+            if (wasOpen !== menuOpen) animateMenu(menuOpen);
+            if (panel === 'today') openToday();
+            if (panel === 'clipboard') openShelf();
+            syncIsland();
+            syncTabs();
+        }
+
+        function syncTabs() {
+            const expanded = isExpanded();
+            const unread = notifStore.items.filter(n => !n.read).length;
+            dynamicIsland.classList.toggle('has-unread', unread > 0 && !isOut('notifications'));
+            const count = unread > 99 ? '99+' : String(unread);
+            document.getElementById('island-count').textContent = count;
+            islandRail.title = expanded ? '' : 'Menu';
+            const inside = islandTabs.filter(tab => !isOut(tab.dataset.panel));
+            islandTabs.forEach((tab, i) => {
+                // Spread the lines that are left from the top to the bottom
+                tab.classList.toggle('is-out', !inside.includes(tab));
+                tab.style.setProperty('--open-at', inside.length > 1 ? inside.indexOf(tab) / (inside.length - 1) : 0);
+                const name = PANEL_NAMES[tab.dataset.panel];
+                const selected = expanded && tab.dataset.panel === dynamicIsland.dataset.panel;
+                tab.classList.toggle('is-selected', selected);
+                if (tab.dataset.panel === 'notifications') tab.dataset.count = count;
+                tab.tabIndex = expanded || i === 0 ? 0 : -1;
+                tab.title = !expanded ? '' : selected ? 'Close menu' : name;
+                let label = expanded ? name : 'Open menu';
+                if (unread && !isOut('notifications') && (!expanded || tab.dataset.panel === 'notifications')) label += `, ${unread} unread`;
+                tab.setAttribute('aria-label', label);
+                if (expanded) tab.setAttribute('aria-pressed', String(selected));
+                else tab.removeAttribute('aria-pressed');
+            });
+            syncView();
+        }
+
+        /* ---- What the closed island shows ---- */
+
+        const glance      = document.getElementById('island-glance');
+        const glanceMain  = document.getElementById('island-glance-main');
+        const glanceIcon  = document.getElementById('island-glance-icon');
+        const glanceShort = document.getElementById('island-glance-short');
+        const glanceTitle = document.getElementById('island-glance-title');
+        const glanceNote  = document.getElementById('island-glance-note');
+        const glanceTick  = document.getElementById('island-glance-tick');
+        let glanceBlock   = null;
+
+        // An alarm comes first, then a new notification, then a timer in use, then whatever
+        // the island was left on.
+        function currentView() {
+            if (timerAlarmFiring && isTimerHere()) return 'timer';
+            if (alertNotif) return 'alert';
+            if (!isOut('timer') && timerState() !== 'idle') return 'timer';
+            const home = islandSettings.closedView === 'last' ? islandSettings.lastView : islandSettings.closedView;
+            // Skip lines that were pulled out. With all four out, the island shows the clock
+            const panels = ['timer', 'today', 'notifications', 'clipboard'];
+            return [home, ...panels].find(panel => panels.includes(panel) && !isOut(panel)) || 'clock';
+        }
+
+        // The panel that belongs to what the closed island shows
+        function viewPanel() {
+            const view = currentView();
+            if (view === 'alert') return 'notifications';
+            return view === 'clock' || isOut(view) ? 'settings' : view;
+        }
+
+        function syncView() {
+            pills.forEach((pill, panel) => fillPill(panel));
+            const view = currentView();
+            const key = view + (view === 'alert' ? alertNotif.key : '');
+            const classes = dynamicIsland.classList;
+            if (key === viewKey) {
+                if (!classes.contains('is-swapping')) fillGlance(view);
+                return;
+            }
+            const isFirst = !viewKey;
+            viewKey = key;
+            clearTimeout(viewStep);
+            const swap = () => {
+                dynamicIsland.dataset.view = view;
+                fillGlance(view);
+                void dynamicIsland.offsetWidth; // start the fade-in from fully hidden
+                classes.remove('is-swapping');
+            };
+            if (isFirst || menuOpen || classes.contains('is-expanded')) { swap(); return; }
+            classes.add('is-swapping');
+            viewStep = setTimeout(swap, 160);
+        }
+
+        function setText(el, text) {
+            if (el.textContent !== text) el.textContent = text;
+        }
+
+        // icon: a boxicons name, an image, or '' for none
+        function setIcon(el, icon) {
+            if (typeof icon === 'string') {
+                const name = icon && `bx ${icon}`;
+                if (el.dataset.icon !== name) {
+                    el.innerHTML = '';
+                    if (name) {
+                        const i = document.createElement('i');
+                        i.className = name;
+                        el.appendChild(i);
+                    }
+                    el.dataset.icon = name;
+                }
+            } else if (el.dataset.icon !== icon.src) {
+                el.dataset.icon = icon.src;
+                el.replaceChildren(icon);
+            }
+            el.hidden = !icon;
+        }
+
+        // What a closed line has to say, on the island or on a pulled-out pill
+        function glanceData(view) {
+            if (view === 'alert') {
+                return { icon: alertNotif.icon, short: alertNotif.title, title: alertNotif.title, note: alertNotif.note || 'Just now' };
+            }
+            if (view === 'notifications') {
+                const unread = notifStore.items.filter(n => !n.read).length;
+                const latest = notifStore.items[0];
+                return {
+                    icon: 'bx-bell', short: unread ? `${unread} new` : 'No new',
+                    title: latest ? latest.title : 'No notifications',
+                    note: latest ? [latest.note, notifTime(latest.at)].filter(Boolean).join(' · ') : ''
+                };
+            }
+            if (view === 'today') {
+                const block = currentBlock();
+                if (!block) return { icon: 'bx-calendar-check', short: 'Free', title: 'Free', note: 'Nothing planned right now' };
+                const name = block.task || 'Untitled block';
+                return { icon: '', short: name, title: name, note: blockTimeLeft(block), block };
+            }
+            if (view === 'clipboard') {
+                const item = latestShelfItem();
+                if (!item) return { icon: 'bx-clipboard', short: 'Empty', title: 'Clipboard is empty', note: '' };
+                return {
+                    icon: item.type === 'image' ? shelfThumb(item) : shelfIcon(item),
+                    short: item.type === 'image' ? 'Image' : shelfName(item), title: shelfName(item),
+                    note: shelfCopied ? 'Copied' : isOut('clipboard') ? `${shelfItems.length} saved` : 'Click to copy'
+                };
+            }
+            const now = new Date();
+            const time = now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+            return { icon: '', short: time, title: time, note: now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }) };
+        }
+
+        function fillGlance(view) {
+            if (view === 'timer') return;
+            const data = glanceData(view);
+            glanceBlock = data.block || null;
+            glanceTick.hidden = !glanceBlock;
+            glanceTick.checked = Boolean(glanceBlock && glanceBlock.done);
+            if (glanceBlock) glanceTick.setAttribute('aria-label', data.title);
+            glance.classList.toggle('is-done', glanceTick.checked);
+            glance.setAttribute('aria-live', view === 'alert' ? 'polite' : 'off');
+            setIcon(glanceIcon, data.icon);
+            setText(glanceShort, data.short);
+            setText(glanceTitle, data.title);
+            setText(glanceNote, data.note);
+            glanceNote.hidden = !data.note;
+        }
+
+        glanceMain.addEventListener('click', (event) => {
+            if (event.detail > 0) glanceMain.blur(); // let the pill shrink back after a mouse click
+            const view = currentView();
+            if (view === 'alert') { markNotifRead(alertNotif.key); endAlert(); queueAlerts(); return; }
+            // Touch screens have no hover: the first tap opens the pill up
+            if (!window.matchMedia('(hover: hover)').matches && !dynamicIsland.matches('.is-pinned, .is-active')) {
+                dynamicIsland.classList.add('is-pinned');
+                return;
+            }
+            if (view === 'notifications' && notifStore.items.length) {
+                const latest = notifStore.items[0];
+                markNotifRead(latest.key);
+                openNotif(latest);
+            } else if (view === 'clipboard' && latestShelfItem()) copyShelfItem(latestShelfItem());
+            else openPanel(viewPanel());
+        });
+
+        // Ticks the block happening now. If ticked blocks are hidden, it stays a moment to undo a wrong click
+        function tickCurrentBlock(block, done) {
+            setBlockDone(block, done);
+            if (done && islandSettings.hideTicked) {
+                justTicked.set(block, setTimeout(() => {
+                    justTicked.delete(block);
+                    syncView();
+                }, 1000));
+            }
+            syncView();
+        }
+
+        glanceTick.addEventListener('change', () => {
+            if (glanceBlock) tickCurrentBlock(glanceBlock, glanceTick.checked);
+            glanceTick.blur();
+        });
+
+        /* ---- New notifications on the closed island: one shake, gone after 3 seconds ---- */
+
+        const ALERT_MS = 3000;
+
+        // Waits while an alarm rings, the menu is open, someone is typing a time, or the page is hidden
+        function showNextAlert() {
+            if (alertNotif || menuOpen || timerAlarmFiring || document.hidden) return;
+            if (document.activeElement === timerDisplay) return;
+            const unread = new Set(notifStore.items.filter(n => !n.read).map(n => n.key));
+            let next = alertQueue.shift();
+            while (next && !unread.has(next.key)) next = alertQueue.shift();
+            if (!next) return;
+            if (isOut('notifications')) {
+                // The pulled-out line already shows it: shake that instead
+                const pill = pills.get('notifications');
+                alertQueue.length = 0;
+                if (!islandSettings.notifShake || !pill) return;
+                pill.classList.remove('is-shaking');
+                void pill.offsetWidth;
+                pill.classList.add('is-shaking');
+                return;
+            }
+            alertNotif = next;
+            alertTimer = setTimeout(() => { endAlert(); queueAlerts(); }, ALERT_MS);
+            if (islandSettings.notifShake) {
+                dynamicIsland.classList.remove('is-shaking');
+                void dynamicIsland.offsetWidth;
+                dynamicIsland.classList.add('is-shaking');
+            }
+            syncIsland();
+        }
+
+        function queueAlerts() {
+            setTimeout(showNextAlert, 400); // after the pill has settled
+        }
+
+        function endAlert() {
+            clearTimeout(alertTimer);
+            if (!alertNotif) return;
+            alertNotif = null;
+            dynamicIsland.classList.remove('is-shaking');
+            syncIsland();
+        }
+
+        document.addEventListener('visibilitychange', queueAlerts);
+
+        // Closed: anywhere on the three lines opens the panel the pill is showing. Open: each line opens its own
+        // panel, and clicking the selected line closes the menu.
+        islandRail.addEventListener('click', (event) => {
+            if (!isExpanded()) { openPanel(viewPanel()); return; }
+            const tab = event.target.closest('.island-tab');
+            if (!tab) return;
+            if (!tab.classList.contains('is-selected')) { openPanel(tab.dataset.panel); return; }
+            openPanel(null);
+            // After a mouse click, let go of focus so the pill can shrink back
+            if (event.detail > 0) tab.blur();
+            else islandTabs[0].focus();
+        });
+
+        // Tap/click the pill itself to pin it open; click outside to let it collapse again
+        dynamicIsland.addEventListener('click', (event) => {
+            if (event.target.closest('button, label, .timer-display, .island-panel, .island-rail, .island-tick')) return;
+            if (isExpanded()) return;
+            dynamicIsland.classList.toggle('is-pinned');
+        });
+
+        // Capture phase, so Escape closes the menu before the timer field can treat it as a reset
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && cardPanel) {
+                const pill = pills.get(cardPanel);
+                const hadFocus = card.contains(document.activeElement);
+                event.preventDefault();
+                event.stopPropagation();
+                closeCard();
+                if (hadFocus && pill) pill.querySelector('.island-pill-main').focus();
+                return;
+            }
+            if (event.key !== 'Escape' || !isExpanded()) return;
+            const hadFocus = dynamicIsland.contains(document.activeElement);
+            event.preventDefault();
+            event.stopPropagation();
+            if (hadFocus) document.activeElement.blur();
+            openPanel(null);
+            if (hadFocus) islandTabs[0].focus();
+        }, true);
+
+        document.addEventListener('pointerdown', (event) => {
+            if (dynamicIsland.contains(event.target)) return;
+            if (!menuOpen) dynamicIsland.classList.remove('is-pinned');
+            // Tapping/clicking away also ends editing, so the pill can collapse on touch screens
+            // where focus would otherwise linger on the timer.
+            const active = document.activeElement;
+            if (active && dynamicIsland.contains(active) && typeof active.blur === 'function') {
+                active.blur();
+            }
+            if (isExpanded()) openPanel(null);
+        });
+
+        /* ---- Alarm sounds ---- */
+
+        // Each sound is a list of [frequency, start time, length]
+        const ALARM_SOUNDS = {
+            classic: { type: 'sine', gain: 1, notes: [[880, 0, 0.15], [1100, 0.2, 0.15], [880, 0.4, 0.15]] },
+            chime: { type: 'triangle', gain: 1, notes: [[1047, 0, 0.5], [784, 0.22, 0.5], [659, 0.44, 0.6]] },
+            soft: { type: 'sine', gain: 0.8, notes: [[440, 0, 0.45], [554, 0.35, 0.55]] },
+            digital: { type: 'square', gain: 0.35, notes: [[1500, 0, 0.08], [1500, 0.14, 0.08], [1500, 0.28, 0.08], [1500, 0.42, 0.08]] }
+        };
+
+        function playAlarmTone() {
+            const sound = ALARM_SOUNDS[islandSettings.sound] || ALARM_SOUNDS.classic;
+            const peak = sound.gain * islandSettings.volume / 100;
+            if (isSoundMuted || peak <= 0) return;
             try {
-                const ctx  = getAudioCtx();
-                const osc  = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(freq, ctx.currentTime);
-                gain.gain.setValueAtTime(0.5, ctx.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-                osc.start(ctx.currentTime);
-                osc.stop(ctx.currentTime + dur);
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+                sound.notes.forEach(([freq, delay, length]) => {
+                    const at = audioCtx.currentTime + delay;
+                    const osc  = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.type = sound.type;
+                    osc.frequency.setValueAtTime(freq, at);
+                    gain.gain.setValueAtTime(peak, at);
+                    gain.gain.exponentialRampToValueAtTime(0.001, at + length);
+                    osc.start(at);
+                    osc.stop(at + length);
+                });
             } catch(e) {}
         }
 
-        function playAlarmTone() {
-            playBeep(880,  0.15);
-            setTimeout(() => playBeep(1100, 0.15), 200);
-            setTimeout(() => playBeep(880,  0.15), 400);
-        }
+        /* ---- Time display and typing ---- */
 
         function fmt(secs) {
-            const safeSecs = Math.max(0, secs);
+            const safeSecs = Math.min(359999, Math.max(0, secs));
             const h = String(Math.floor(safeSecs / 3600)).padStart(2, '0');
             const m = String(Math.floor((safeSecs % 3600) / 60)).padStart(2, '0');
             const s = String(safeSecs % 60).padStart(2, '0');
@@ -261,26 +713,34 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         function setInputFromSecs(secs) {
-            const safeSecs = Math.max(0, Math.floor(secs));
-            const hours = Math.min(99, Math.floor(safeSecs / 3600));
-            const minutes = Math.floor((safeSecs % 3600) / 60);
-            const seconds = safeSecs % 60;
-            timerDigits = `${String(hours).padStart(2, '0')}${String(minutes).padStart(2, '0')}${String(seconds).padStart(2, '0')}`;
+            timerDigits = fmt(Math.floor(secs)).replace(/:/g, '');
         }
 
-        function showInputTime() {
-            timerDisplay.querySelectorAll('.timer-digit').forEach((digit, index) => {
-                digit.textContent = timerDigits[index];
-            });
-            positionTimerCaret();
-        }
-
-        function showTimerTime(secs) {
-            const digits = fmt(secs).replace(/:/g, '');
+        function showDigits(digits) {
             timerDisplay.querySelectorAll('.timer-digit').forEach((digit, index) => {
                 digit.textContent = digits[index];
             });
             positionTimerCaret();
+        }
+
+        function showInputTime() {
+            showDigits(timerDigits);
+        }
+
+        function showTimerTime(secs) {
+            showDigits(fmt(secs).replace(/:/g, ''));
+        }
+
+        const stopwatchNow = () => stopwatchMs + (stopwatchFrom ? Math.max(0, Date.now() - stopwatchFrom) : 0);
+        const phaseSecs = () => islandSettings[pomoPhase] * 60;
+
+        // Shows the right time for the current mode, whatever state it is in
+        function showCurrentTime() {
+            if (timerMode === 'stopwatch') showTimerTime(Math.floor(stopwatchNow() / 1000));
+            else if (timerRemaining > 0) showTimerTime(timerRemaining);
+            else if (timerMode === 'pomodoro') showTimerTime(phaseSecs());
+            else showInputTime();
+            fillPill('timer');
         }
 
         function positionTimerCaret() {
@@ -304,6 +764,8 @@ document.addEventListener('DOMContentLoaded', () => {
             timerDigits = `${prefix}${timerDigits.slice(caretIndex)}`;
         }
 
+        /* ---- Running the timer ---- */
+
         function saveTimerState() {
             safeSetJSON('zen_timer_state', {
                 hours: Number(timerDigits.slice(0, 2)),
@@ -312,7 +774,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 alarmOn: timerAlarmOn,
                 remaining: timerRemaining,
                 isRunning: Boolean(timerInterval),
-                endAt: timerEndAt
+                endAt: timerEndAt,
+                mode: timerMode,
+                phase: pomoPhase,
+                round: pomoRound,
+                stopwatchMs,
+                stopwatchFrom
             });
         }
 
@@ -322,85 +789,214 @@ document.addEventListener('DOMContentLoaded', () => {
             timerAlarmBtn.querySelector('i').className = timerAlarmOn ? 'bx bx-bell' : 'bx bx-bell-slash';
         }
 
+        let alarmNotifKey = '';
+
         function stopAlarm() {
+            if (timerAlarmFiring) {
+                // Stopping the alarm also counts as seeing its notification
+                markNotifRead(alarmNotifKey);
+                queueAlerts();
+            }
             timerAlarmFiring = false;
             timerDisplay.classList.remove('timer-alarm-fire');
+            syncIsland();
         }
 
-        function triggerTimerComplete() {
+        function startAlarm() {
+            timerAlarmFiring = true;
+            timerDisplay.classList.add('timer-alarm-fire');
+            playAlarmTone();
+            const loop = setInterval(() => {
+                if (!timerAlarmFiring) { clearInterval(loop); return; }
+                playAlarmTone();
+            }, 1400);
+        }
+
+        function tick() {
+            if (!timerInterval) return;
+            if (timerMode !== 'stopwatch') {
+                timerRemaining = Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000));
+                if (timerRemaining <= 0) { finishCountdown(); return; }
+            }
+            showCurrentTime();
+        }
+
+        function startTicking() {
+            timerInterval = setInterval(tick, 250);
+            // Browsers slow page timers down to once a minute in background tabs, but not
+            // worker timers, so this keeps the alarm on time while another tab is open.
+            try {
+                const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000)'], { type: 'text/javascript' }));
+                timerWorker = new Worker(url);
+                timerWorker.onmessage = tick;
+                URL.revokeObjectURL(url);
+            } catch (e) {
+                timerWorker = null;
+            }
+            timerDisplay.classList.add('timer-running');
+            timerStartBtn.style.display = 'none';
+            timerPauseBtn.style.display = 'flex';
+        }
+
+        function stopTicking() {
             clearInterval(timerInterval);
             timerInterval = null;
+            if (timerWorker) timerWorker.terminate();
+            timerWorker = null;
             timerEndAt = null;
-            timerRemaining = 0;
-            timerDigits = '000000';
-            showInputTime();
             timerDisplay.classList.remove('timer-running');
             timerStartBtn.style.display = 'flex';
             timerPauseBtn.style.display = 'none';
+        }
+
+        // Moves on after a finished countdown and adds its notification
+        function advanceAfterFinish(endedAt) {
+            timerRemaining = 0;
+            let title = 'Timer finished';
+            let note = '';
+            if (timerMode === 'pomodoro') {
+                if (pomoPhase === 'focus') {
+                    title = `Focus round ${pomoRound} finished`;
+                    pomoPhase = pomoRound >= islandSettings.rounds ? 'long' : 'short';
+                    note = `Next: ${PHASE_NAMES[pomoPhase].toLowerCase()}, ${islandSettings[pomoPhase]} min`;
+                } else {
+                    title = `${PHASE_NAMES[pomoPhase]} finished`;
+                    pomoRound = pomoPhase === 'long' ? 1 : pomoRound + 1;
+                    pomoPhase = 'focus';
+                    note = `Next: focus, ${islandSettings.focus} min`;
+                }
+            } else {
+                timerDigits = '000000';
+            }
+            if (islandSettings.notifyTimer) {
+                addNotif({ key: `timer-${endedAt}`, icon: 'bx-timer', title, note, target: 'timer', at: endedAt });
+            }
+        }
+
+        function finishCountdown() {
+            const endedAt = timerEndAt;
+            stopTicking();
+            advanceAfterFinish(endedAt);
+            showCurrentTime();
+            if (timerMode === 'pomodoro' && islandSettings.autoStart) {
+                startTimer();
+                if (timerAlarmOn) playAlarmTone();
+                return;
+            }
             saveTimerState();
             if (timerAlarmOn) {
-                timerAlarmFiring = true;
-                timerDisplay.classList.add('timer-alarm-fire');
-                playAlarmTone();
-                const loop = setInterval(() => {
-                    if (!timerAlarmFiring) { clearInterval(loop); return; }
-                    playAlarmTone();
-                }, 1200);
+                // The alarm takes over the pill. Anything else waits until it is stopped.
+                alarmNotifKey = `timer-${endedAt}`;
+                const own = alertQueue.findIndex(n => n.key === alarmNotifKey);
+                if (own >= 0) alertQueue.splice(own, 1);
+                if (alertNotif) alertQueue.unshift(alertNotif);
+                startAlarm();
+                endAlert();
             }
+            syncIsland();
         }
 
         function startTimer() {
             if (timerInterval) return;
             stopAlarm();
-            if (timerRemaining === 0) {
-                timerRemaining = getInputSecs();
-                if (timerRemaining === 0) return;
-            }
-            timerEndAt = Date.now() + timerRemaining * 1000;
-            showTimerTime(timerRemaining);
-            timerDisplay.classList.add('timer-running');
-            timerStartBtn.style.display = 'none';
-            timerPauseBtn.style.display = 'flex';
-            saveTimerState();
-
-            timerInterval = setInterval(() => {
-                timerRemaining = Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000));
-                showTimerTime(timerRemaining);
-                if (timerRemaining <= 0) {
-                    triggerTimerComplete();
+            if (timerMode === 'stopwatch') {
+                stopwatchFrom = Date.now();
+            } else {
+                if (timerRemaining === 0) {
+                    timerRemaining = timerMode === 'pomodoro' ? phaseSecs() : getInputSecs();
+                    if (timerRemaining === 0) return;
                 }
-            }, 500);
+                timerEndAt = Date.now() + timerRemaining * 1000;
+            }
+            startTicking();
+            showCurrentTime();
+            // Save after the interval exists, so a reload while running knows the timer is still running
+            saveTimerState();
+            syncIsland();
         }
 
         function pauseTimer() {
-            if (timerEndAt) {
+            if (timerMode === 'stopwatch') {
+                stopwatchMs = stopwatchNow();
+                stopwatchFrom = null;
+            } else if (timerEndAt) {
                 timerRemaining = Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000));
             }
-            clearInterval(timerInterval);
-            timerInterval = null;
-            timerEndAt = null;
-            timerDisplay.classList.remove('timer-running');
-            timerStartBtn.style.display = 'flex';
-            timerPauseBtn.style.display = 'none';
+            stopTicking();
+            showCurrentTime();
+            saveTimerState();
+            syncIsland();
+        }
+
+        // Pomodoro: the first reset restarts the current round, a second one goes back to round 1
+        function resetTimer() {
+            const hadProgress = Boolean(timerInterval) || timerRemaining > 0;
+            stopTicking();
+            if (timerMode === 'pomodoro' && !hadProgress) {
+                pomoPhase = 'focus';
+                pomoRound = 1;
+            }
+            if (timerMode === 'timer') timerDigits = '000000';
+            timerRemaining = 0;
+            stopwatchMs = 0;
+            stopwatchFrom = null;
+            hideModeConfirm();
+            stopAlarm();
+            showCurrentTime();
             saveTimerState();
         }
 
-        function resetTimer() {
-            clearInterval(timerInterval);
-            timerInterval = null;
-            timerEndAt = null;
+        /* ---- Modes ---- */
+
+        function hideModeConfirm() {
+            pendingMode = null;
+            islandConfirm.hidden = true;
+            islandModes.hidden = false;
+        }
+
+        function switchMode(mode) {
+            stopTicking();
             timerRemaining = 0;
-            timerDisplay.classList.remove('timer-running');
-            timerStartBtn.style.display = 'flex';
-            timerPauseBtn.style.display = 'none';
+            stopwatchMs = 0;
+            stopwatchFrom = null;
+            pomoPhase = 'focus';
+            pomoRound = 1;
+            timerMode = mode;
+            hideModeConfirm();
             stopAlarm();
-            timerDigits = '000000';
-            showInputTime();
+            showCurrentTime();
             saveTimerState();
         }
+
+        islandModes.addEventListener('click', (event) => {
+            const btn = event.target.closest('.island-mode');
+            if (!btn || btn.dataset.mode === timerMode) return;
+            const midCycle = timerMode === 'pomodoro' && (pomoRound > 1 || pomoPhase !== 'focus');
+            if (!timerInterval && timerRemaining === 0 && stopwatchMs === 0 && !midCycle) {
+                switchMode(btn.dataset.mode);
+                return;
+            }
+            pendingMode = btn.dataset.mode;
+            document.getElementById('island-confirm-text').textContent = `Stop ${MODE_NAMES[timerMode]}?`;
+            islandModes.hidden = true;
+            islandConfirm.hidden = false;
+            document.getElementById('island-confirm-keep').focus();
+        });
+
+        const focusMode = () => islandModes.querySelector(`[data-mode="${timerMode}"]`).focus();
+        document.getElementById('island-confirm-keep').addEventListener('click', () => {
+            hideModeConfirm();
+            focusMode();
+        });
+        document.getElementById('island-confirm-switch').addEventListener('click', () => {
+            if (pendingMode) switchMode(pendingMode);
+            focusMode();
+        });
+
+        /* ---- Timer controls ---- */
 
         timerDisplay.addEventListener('keydown', (event) => {
-            if (timerInterval) return;
+            if (timerInterval || timerMode !== 'timer') return;
             if (event.key === 'ArrowLeft') {
                 event.preventDefault();
                 caretIndex = Math.max(0, caretIndex - 1);
@@ -417,6 +1013,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 insertTimerDigit(event.key);
                 showInputTime();
                 saveTimerState();
+                syncIsland();
             } else if (event.key === 'Backspace') {
                 event.preventDefault();
                 stopAlarm();
@@ -427,6 +1024,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 showInputTime();
                 saveTimerState();
+                syncIsland();
             } else if (event.key === 'Delete' || event.key === 'Escape') {
                 event.preventDefault();
                 resetTimer();
@@ -438,6 +1036,7 @@ document.addEventListener('DOMContentLoaded', () => {
         timerResetBtn.addEventListener('click', resetTimer);
         timerDisplay.addEventListener('click', (event) => {
             if (timerAlarmFiring) stopAlarm();
+            if (timerMode !== 'timer') return;
             const digit = event.target.closest('.timer-digit');
             const colon = event.target.closest('.timer-colon');
             if (digit) {
@@ -453,11 +1052,13 @@ document.addEventListener('DOMContentLoaded', () => {
             positionTimerCaret();
         });
         timerDisplay.addEventListener('focus', () => {
+            if (timerMode !== 'timer') return;
             timerDisplay.classList.add('is-editing');
             positionTimerCaret();
         });
         timerDisplay.addEventListener('blur', () => {
             timerDisplay.classList.remove('is-editing');
+            queueAlerts();
         });
 
         timerAlarmBtn.addEventListener('click', () => {
@@ -467,32 +1068,1016 @@ document.addEventListener('DOMContentLoaded', () => {
             saveTimerState();
         });
 
-        // Restore saved timer state
+        /* ---- Notifications (second line) ---- */
+
+        const NOTIF_KEY = 'zen_island_notifs';
+        const NOTIF_MAX = 50;
+        const notifList  = document.getElementById('island-notif-list');
+        const notifEmpty = document.getElementById('island-notif-empty');
+        const notifClear = document.getElementById('island-notif-clear');
+
+        // items: what the list shows, newest first. seen: every key already announced, so
+        // a cleared notification doesn't come back.
+        let notifStore = loadNotifs();
+
+        function loadNotifs() {
+            const saved = safeGetJSON(NOTIF_KEY) || {};
+            return {
+                items: Array.isArray(saved.items) ? saved.items.filter(Boolean) : [],
+                seen: saved.seen && typeof saved.seen === 'object' ? saved.seen : {}
+            };
+        }
+
+        function saveNotifs() {
+            safeSetJSON(NOTIF_KEY, notifStore);
+            syncTabs();
+        }
+
+        function openNotif(notif) {
+            if (notif.target === 'timer') { openPanel('timer'); return; }
+            openPanel(null);
+            closeCard();
+            activateSection(notif.target, true);
+            if (dynamicIsland.contains(document.activeElement)) document.activeElement.blur();
+        }
+
+        function addNotif(notif) {
+            notifStore = loadNotifs(); // another open tab may have announced it already
+            if (notifStore.seen[notif.key]) return;
+            const isOpen = isShowing('notifications');
+            notifStore.seen[notif.key] = Date.now();
+            notifStore.items.unshift({ ...notif, read: isOpen });
+            notifStore.items.length = Math.min(notifStore.items.length, NOTIF_MAX);
+            if (!isOpen) {
+                alertQueue.push(notif);
+                queueAlerts();
+            }
+            saveNotifs();
+            if (isOpen) renderNotifs();
+
+            if (islandSettings.popups && window.Notification && Notification.permission === 'granted') {
+                try {
+                    const popup = new Notification(notif.title, { body: notif.note, tag: notif.key });
+                    popup.onclick = () => { window.focus(); openNotif(notif); popup.close(); };
+                } catch (e) {} // Android browsers don't allow pop-ups from a page
+            }
+        }
+
+        function markNotifRead(key) {
+            const notif = notifStore.items.find(n => n.key === key && !n.read);
+            if (!notif) return;
+            notif.read = true;
+            saveNotifs();
+        }
+
+        function markNotifsRead() {
+            if (!notifStore.items.some(n => !n.read)) return;
+            notifStore.items.forEach(n => { n.read = true; });
+            saveNotifs();
+        }
+
+        function notifTime(at) {
+            const date = new Date(at);
+            return date.toDateString() === new Date().toDateString()
+                ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+                : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        }
+
+        function renderNotifs() {
+            notifList.innerHTML = '';
+            notifStore.items.forEach(notif => {
+                const li = document.createElement('li');
+                li.classList.toggle('is-unread', !notif.read);
+                li.innerHTML = `
+                    <button type="button" class="island-notif">
+                        <i class="bx ${esc(notif.icon)}" aria-hidden="true"></i>
+                        <span>
+                            <span class="island-notif-title">${esc(notif.title)}</span>
+                            <span class="island-notif-note">${esc([notif.note, notifTime(notif.at)].filter(Boolean).join(' · '))}</span>
+                        </span>
+                    </button>
+                    <button type="button" class="island-notif-x" title="Clear" aria-label="Clear ${esc(notif.title)}"><i class="bx bx-x"></i></button>`;
+                li.querySelector('.island-notif').addEventListener('click', () => openNotif(notif));
+                li.querySelector('.island-notif-x').addEventListener('click', () => {
+                    notifStore.items = notifStore.items.filter(n => n.key !== notif.key);
+                    saveNotifs();
+                    renderNotifs();
+                });
+                notifList.appendChild(li);
+            });
+            notifEmpty.hidden = notifStore.items.length > 0;
+            notifClear.hidden = notifStore.items.length === 0;
+        }
+
+        notifClear.addEventListener('click', () => {
+            notifStore.items = [];
+            saveNotifs();
+            renderNotifs();
+        });
+
+        // Looks for Day Planner blocks that just started and client deadlines that are close
+        function checkNotifs() {
+            const now = new Date();
+            const day = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+
+            if (islandSettings.notifyPlanner) {
+                const minutes = now.getHours() * 60 + now.getMinutes();
+                const ranges = resolveTimelineRanges(dayPlanner.blocks);
+                dayPlanner.blocks.forEach((block, i) => {
+                    if (!ranges[i] || block.done) return;
+                    const start = ranges[i].startAbs % 1440;
+                    if (minutes < start || minutes >= start + 5) return;
+                    addNotif({
+                        key: `planner-${day}-${block.id || i}-${start}`, icon: 'bx-calendar-check',
+                        title: block.task || 'Untitled block', note: 'Starting now',
+                        target: 'day-planner', at: Date.now()
+                    });
+                });
+            }
+
+            const clients = safeGetJSON('zen_clients_data', []);
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const current = {};
+            (Array.isArray(clients) ? clients : []).filter(Boolean).forEach(client => {
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(client.dueDate || '') || client.status === 'Past Client') return;
+                const [y, m, d] = client.dueDate.split('-').map(Number);
+                const days = Math.round((new Date(y, m - 1, d) - today) / 86400000);
+                if (days > 3) return;
+                current[`client-${client.id || client.name}-${client.dueDate}-${days < 0 ? 'overdue' : 'soon'}`] = {
+                    title: client.name || 'Unnamed client',
+                    note: days < 0 ? 'Deadline overdue' : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due in ${days} days`
+                };
+            });
+
+            // Keep listed deadlines correct: refresh the wording, drop ones that no longer apply
+            const before = JSON.stringify(notifStore.items);
+            notifStore.items = notifStore.items.filter(n => !n.key.startsWith('client-') || current[n.key]);
+            notifStore.items.forEach(n => Object.assign(n, current[n.key]));
+            Object.keys(notifStore.seen).forEach(key => {
+                if (!key.startsWith('client-') && Date.now() - notifStore.seen[key] > 2 * 86400000) delete notifStore.seen[key];
+            });
+            if (JSON.stringify(notifStore.items) !== before) {
+                saveNotifs();
+                if (isShowing('notifications')) renderNotifs();
+            }
+
+            if (islandSettings.notifyClients) {
+                Object.keys(current).forEach(key => addNotif({
+                    key, icon: 'bx-briefcase', ...current[key], target: 'client-manager', at: Date.now()
+                }));
+            }
+        }
+
+        // Another tab changed the notifications
+        window.addEventListener('storage', (event) => {
+            if (event.key !== NOTIF_KEY) return;
+            notifStore = loadNotifs();
+            syncTabs();
+            if (isShowing('notifications')) renderNotifs();
+        });
+
+        /* ---- Today (third line): the blocks from Day Planner ---- */
+
+        const todayList  = document.getElementById('island-today-list');
+        const todayEmpty = document.getElementById('island-today-empty');
+        const justTicked = new Map(); // block -> timeout, while "Hide ticked blocks" is on
+
+        function openToday() {
+            justTicked.forEach(clearTimeout);
+            justTicked.clear();
+            renderToday();
+            const now = todayList.querySelector('.is-now') || todayList.querySelector('li:not(.is-done)');
+            todayList.scrollTop = now ? now.offsetTop - todayList.offsetTop : 0;
+        }
+
+        function isBlockNow(block) {
+            const range = resolveTimelineRanges(dayPlanner.blocks)[dayPlanner.blocks.indexOf(block)];
+            if (!range) return false;
+            const now = new Date();
+            const minutes = now.getHours() * 60 + now.getMinutes();
+            // The second check covers blocks that run past midnight
+            return [minutes, minutes + 1440].some(m => m >= range.startAbs && m < range.endAbs);
+        }
+
+        // The block happening now, unless it was ticked and ticked blocks are hidden
+        function currentBlock() {
+            if (!pageReady) return null;
+            const block = dayPlanner.blocks.find(isBlockNow);
+            if (!block || (block.done && islandSettings.hideTicked && !justTicked.has(block))) return null;
+            return block;
+        }
+
+        function blockTimeLeft(block) {
+            const range = resolveTimelineRanges(dayPlanner.blocks)[dayPlanner.blocks.indexOf(block)];
+            const now = new Date();
+            let minutes = now.getHours() * 60 + now.getMinutes();
+            if (minutes < range.startAbs) minutes += 1440;
+            const left = range.endAbs - minutes;
+            const hours = Math.floor(left / 60);
+            return `${[hours && `${hours}h`, left % 60 && `${left % 60}m`].filter(Boolean).join(' ')} left`;
+        }
+
+        function setBlockDone(block, done) {
+            block.done = done;
+            saveDayPlanner();
+            renderTimeBlocks();
+            if (document.getElementById('dashboard').style.display !== 'none') {
+                window.dispatchEvent(new CustomEvent('zen:dashboard-shown'));
+            }
+            clearTimeout(justTicked.get(block));
+            justTicked.delete(block);
+        }
+
+        function renderToday() {
+            const scroll = todayList.scrollTop;
+            const shown = dayPlanner.blocks.filter(b => !b.done || !islandSettings.hideTicked || justTicked.has(b));
+            todayList.innerHTML = '';
+            shown.forEach(block => {
+                const li = document.createElement('li');
+                const start = String(block.time || '').split(/\s*(?:-|–|\bto\b)\s*/i)[0];
+                li.classList.toggle('is-done', Boolean(block.done));
+                li.classList.toggle('is-now', isBlockNow(block));
+                li.innerHTML = `
+                    <input type="checkbox" class="island-tick" aria-label="${esc(block.task || 'Untitled block')}">
+                    <span class="island-today-time">${esc(start)}</span>
+                    <span class="island-today-task">${esc(block.task || 'Untitled block')}</span>`;
+                const tick = li.querySelector('.island-tick');
+                tick.checked = Boolean(block.done);
+                tick.addEventListener('change', () => tickBlock(block, li, tick.checked));
+                todayList.appendChild(li);
+            });
+            todayList.scrollTop = scroll;
+            todayList.hidden = shown.length === 0;
+            todayEmpty.hidden = shown.length > 0;
+            todayEmpty.textContent = dayPlanner.blocks.length ? 'All done for today' : 'No blocks yet. Add some in Day Planner.';
+        }
+
+        function tickBlock(block, li, done) {
+            li.classList.toggle('is-done', done);
+            li.classList.remove('is-leaving');
+            setBlockDone(block, done);
+            if (!done || !islandSettings.hideTicked) return;
+            // Leave a moment to undo a wrong click, then fade the block out
+            justTicked.set(block, setTimeout(() => {
+                li.classList.add('is-leaving');
+                justTicked.set(block, setTimeout(() => {
+                    justTicked.delete(block);
+                    li.remove();
+                    if (!todayList.children.length) renderToday();
+                }, 250));
+            }, 1000));
+        }
+
+        // Moves the highlight along as time passes
+        function refreshTodayNow() {
+            if (!isShowing('today')) return;
+            const shown = dayPlanner.blocks.filter(b => !b.done || !islandSettings.hideTicked || justTicked.has(b));
+            Array.from(todayList.children).forEach((li, i) => {
+                li.classList.toggle('is-now', Boolean(shown[i]) && isBlockNow(shown[i]));
+            });
+        }
+
+        // Day Planner edits elsewhere on the page show on the closed island right away
+        ['click', 'change'].forEach(type => document.addEventListener(type, () => {
+            if (currentView() === 'today' || isOut('today')) setTimeout(syncView, 0);
+        }));
+
+        /* ---- Clipboard shelf (fourth line) ----
+           Kept in IndexedDB: images would quickly fill up localStorage, which the rest of the site uses. */
+
+        const SHELF_MAX       = 10; // pinned items don't count
+        const SHELF_MAX_BYTES = 15 * 1024 * 1024;
+        const shelfList   = document.getElementById('island-shelf-list');
+        const shelfEmpty  = document.getElementById('island-shelf-empty');
+        const shelfStatus = document.getElementById('island-shelf-status');
+        const shelfUrls   = new Map(); // item id -> object URL of its image
+        let shelfItems    = [];        // { id, type: 'text' | 'image', text, blob, width, height, pinned, at }
+        let shelfCopied   = false;
+        let shelfTimer    = null;
+        let shelfDb       = null;
+
+        function openShelfDb() {
+            if (!shelfDb) {
+                shelfDb = new Promise((resolve, reject) => {
+                    const request = indexedDB.open('zen_island_shelf', 1);
+                    request.onupgradeneeded = () => request.result.createObjectStore('items', { keyPath: 'id' });
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                });
+                shelfDb.catch(() => { shelfDb = null; });
+            }
+            return shelfDb;
+        }
+
+        // Runs one change on the saved items and resolves once it is really stored
+        async function changeShelf(change) {
+            const db = await openShelfDb();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction('items', 'readwrite');
+                const request = change(tx.objectStore('items'));
+                tx.oncomplete = () => resolve(request && request.result);
+                tx.onerror = tx.onabort = () => reject(tx.error);
+            });
+        }
+
+        async function loadShelf() {
+            try {
+                shelfItems = await changeShelf(store => store.getAll());
+            } catch (e) {
+                shelfSay('Can\'t open saved items in this browser');
+            }
+            const ids = new Set(shelfItems.map(item => item.id));
+            shelfUrls.forEach((url, id) => {
+                if (ids.has(id)) return;
+                URL.revokeObjectURL(url);
+                shelfUrls.delete(id);
+            });
+            renderShelf();
+            syncView();
+        }
+
+        const latestShelfItem = () => shelfItems.reduce((a, b) => (!a || b.at > a.at ? b : a), null);
+        const isLink    = (item) => item.type === 'text' && /^(https?:\/\/|www\.)\S+$/i.test(item.text.trim());
+        const shelfIcon = (item) => isLink(item) ? 'bx-link' : 'bx-align-left';
+        const shelfName = (item) => item.type === 'image'
+            ? `Image · ${item.width} × ${item.height}`
+            : item.text.trim().slice(0, 200).replace(/\s+/g, ' ');
+
+        function shelfThumb(item) {
+            if (!shelfUrls.has(item.id)) shelfUrls.set(item.id, URL.createObjectURL(item.blob));
+            const img = document.createElement('img');
+            img.src = shelfUrls.get(item.id);
+            img.alt = '';
+            return img;
+        }
+
+        function shelfSay(text) {
+            clearTimeout(shelfTimer);
+            shelfStatus.textContent = text;
+            shelfTimer = setTimeout(() => {
+                shelfCopied = false;
+                shelfStatus.textContent = 'or press Ctrl+V';
+                syncView();
+            }, text === 'Copied' ? 1500 : 5000);
+        }
+
+        function openShelf() {
+            clearTimeout(shelfTimer);
+            shelfCopied = false;
+            shelfStatus.textContent = 'or press Ctrl+V';
+            renderShelf();
+            shelfList.scrollTop = 0;
+            loadShelf(); // another open tab may have changed it
+        }
+
+        function renderShelf() {
+            const scroll = shelfList.scrollTop;
+            shelfList.innerHTML = '';
+            [...shelfItems].sort((a, b) => Boolean(b.pinned) - Boolean(a.pinned) || b.at - a.at).forEach(item => {
+                const name = shelfName(item);
+                const li = document.createElement('li');
+                li.classList.toggle('is-pinned-item', Boolean(item.pinned));
+                li.innerHTML = `
+                    <button type="button" class="island-shelf-item">
+                        <span class="island-shelf-icon" aria-hidden="true"></span>
+                        <span class="island-shelf-name">${esc(name)}</span>
+                    </button>
+                    <button type="button" class="island-notif-x island-shelf-pin" title="${item.pinned ? 'Unpin' : 'Pin to top'}"
+                        aria-label="Pin ${esc(name)}" aria-pressed="${Boolean(item.pinned)}"><i class="bx bx-pin"></i></button>
+                    <button type="button" class="island-notif-x" title="Remove" aria-label="Remove ${esc(name)}"><i class="bx bx-x"></i></button>`;
+                const icon = li.querySelector('.island-shelf-icon');
+                if (item.type === 'image') icon.appendChild(shelfThumb(item));
+                else icon.innerHTML = `<i class="bx ${shelfIcon(item)}"></i>`;
+                const [copyBtn, pinBtn, removeBtn] = li.querySelectorAll('button');
+                copyBtn.title = 'Copy';
+                copyBtn.addEventListener('click', () => copyShelfItem(item));
+                pinBtn.addEventListener('click', () => updateShelf(store => store.put({ ...item, pinned: !item.pinned })));
+                removeBtn.addEventListener('click', () => updateShelf(store => store.delete(item.id)));
+                shelfList.appendChild(li);
+            });
+            shelfList.scrollTop = scroll;
+            shelfList.hidden = shelfItems.length === 0;
+            shelfEmpty.hidden = shelfItems.length > 0;
+        }
+
+        async function updateShelf(change) {
+            try {
+                await changeShelf(change);
+                await loadShelf();
+                return true;
+            } catch (e) {
+                shelfSay(e && e.name === 'QuotaExceededError' ? 'Not saved: browser storage is full' : 'Couldn\'t save that');
+                return false;
+            }
+        }
+
+        async function addToShelf(content) {
+            const at = Date.now();
+            let item = { id: `${at}-${Math.random().toString(36).slice(2, 8)}`, at, pinned: false, ...content };
+            if (item.type === 'image') {
+                if (item.blob.size > SHELF_MAX_BYTES) { shelfSay('That image is over 15 MB'); return; }
+                try {
+                    const bitmap = await createImageBitmap(item.blob);
+                    item.width = bitmap.width;
+                    item.height = bitmap.height;
+                    bitmap.close();
+                } catch (e) { shelfSay('That image can\'t be read'); return; }
+            } else {
+                // Windows adds its own line endings, which would make the same text look different
+                item.text = item.text.replace(/\r\n/g, '\n');
+                // Saving the same text again moves it to the top
+                const same = shelfItems.find(other => other.type === 'text' && other.text === item.text);
+                if (same) item = { ...same, at };
+            }
+            const old = shelfItems.filter(other => !other.pinned && other.id !== item.id)
+                .sort((a, b) => b.at - a.at).slice(item.pinned ? SHELF_MAX : SHELF_MAX - 1);
+            const saved = await updateShelf(store => {
+                old.forEach(other => store.delete(other.id));
+                return store.put(item);
+            });
+            if (!saved) return;
+            shelfList.scrollTop = 0;
+            shelfSay('Saved');
+        }
+
+        async function toPng(blob) {
+            if (blob.type === 'image/png') return blob;
+            const bitmap = await createImageBitmap(blob);
+            const canvas = document.createElement('canvas');
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            canvas.getContext('2d').drawImage(bitmap, 0, 0);
+            return new Promise((resolve, reject) => canvas.toBlob(png => png ? resolve(png) : reject(new Error('No PNG')), 'image/png'));
+        }
+
+        async function copyShelfItem(item) {
+            try {
+                if (item.type === 'image') {
+                    await navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(item.blob) })]);
+                } else await navigator.clipboard.writeText(item.text);
+                shelfCopied = true;
+                shelfSay('Copied');
+            } catch (e) {
+                shelfSay('Your browser blocked copying');
+            }
+            syncView();
+        }
+
+        document.getElementById('island-shelf-paste').addEventListener('click', async () => {
+            try {
+                for (const entry of await navigator.clipboard.read()) {
+                    const text = entry.types.includes('text/plain') ? await (await entry.getType('text/plain')).text() : '';
+                    if (text.trim()) { await addToShelf({ type: 'text', text }); return; }
+                    const image = entry.types.find(type => type.startsWith('image/'));
+                    if (image) { await addToShelf({ type: 'image', blob: await entry.getType(image) }); return; }
+                }
+                shelfSay('Nothing to paste');
+            } catch (e) {
+                shelfSay('Your browser blocked this. Press Ctrl+V instead');
+            }
+        });
+
+        document.addEventListener('paste', (event) => {
+            if (!isShowing('clipboard') || !event.clipboardData) return;
+            event.preventDefault();
+            const text = event.clipboardData.getData('text/plain');
+            const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'));
+            if (text.trim()) addToShelf({ type: 'text', text });
+            else if (image) addToShelf({ type: 'image', blob: image });
+            else shelfSay('Only text, links and images can be saved');
+        });
+
+        /* ---- Island settings (fifth line) ---- */
+
+        const settingsTabs   = document.querySelectorAll('#island-settings-tabs button');
+        const settingsGroups = document.querySelectorAll('.island-settings-group');
+
+        function showSettingsGroup(group) {
+            settingsTabs.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.group === group)));
+            settingsGroups.forEach(el => { el.hidden = el.dataset.group !== group; });
+        }
+        settingsTabs.forEach(btn => btn.addEventListener('click', () => showSettingsGroup(btn.dataset.group)));
+        showSettingsGroup('general');
+
+        const settingInputs = document.querySelectorAll('#island-settings [data-setting]');
+        const popupHint     = document.getElementById('island-popup-hint');
+
+        function renderSettings() {
+            settingInputs.forEach(input => {
+                const value = islandSettings[input.dataset.setting];
+                if (input.type === 'checkbox') input.checked = Boolean(value);
+                else input.value = value;
+            });
+            const popupInput = document.querySelector('#island-settings [data-setting="popups"]');
+            popupInput.checked = Boolean(islandSettings.popups && window.Notification && Notification.permission === 'granted');
+            popupHint.hidden = true;
+            document.getElementById('island-muted-hint').hidden = !isSoundMuted;
+        }
+
+        async function setPopups(on) {
+            let problem = '';
+            if (on) {
+                if (!window.Notification) problem = 'This browser has no pop-ups.';
+                else if (await Notification.requestPermission() !== 'granted') {
+                    problem = 'Blocked by your browser. Allow notifications for this site, then try again.';
+                }
+            }
+            islandSettings.popups = on && !problem;
+            safeSetJSON('zen_island_settings', islandSettings);
+            renderSettings();
+            popupHint.textContent = problem;
+            popupHint.hidden = !problem;
+            if (problem) popupHint.scrollIntoView({ block: 'nearest' });
+        }
+
+        settingInputs.forEach(input => {
+            input.addEventListener('change', () => {
+                const name = input.dataset.setting;
+                if (name === 'popups') { setPopups(input.checked); return; }
+                if (input.type === 'checkbox') islandSettings[name] = input.checked;
+                else if (SETTING_LIMITS[name]) {
+                    const [min, max] = SETTING_LIMITS[name];
+                    const value = Math.round(Number(input.value));
+                    if (input.value !== '' && Number.isFinite(value)) islandSettings[name] = Math.min(max, Math.max(min, value));
+                    input.value = islandSettings[name];
+                } else islandSettings[name] = input.value;
+                safeSetJSON('zen_island_settings', islandSettings);
+
+                if (name === 'sound' || name === 'volume') playAlarmTone();
+                if (name.startsWith('notify')) checkNotifs();
+                showCurrentTime();
+                syncIsland();
+            });
+        });
+
+        /* ---- Lines pulled out of the island ----
+           On computers a menu line can be dragged into the empty part of the top bar, where it becomes a
+           small pill. The island itself can be dragged sideways. islandSettings.out holds the pills in order
+           with the side of the island they are on, islandSettings.place where the island is. */
+
+        const dock      = document.getElementById('island-dock');
+        const card      = document.getElementById('island-card');
+        const cardTitle = document.getElementById('island-card-title');
+        const pageTitle = document.getElementById('page-title');
+        const dockZones = { left: document.getElementById('island-zone-left'), right: document.getElementById('island-zone-right') };
+        const dockMedia = window.matchMedia('(min-width: 769px)');
+        const dockPanels = {
+            timer: document.getElementById('timer-widget'),
+            notifications: document.getElementById('island-notifs'),
+            today: document.getElementById('island-today'),
+            clipboard: document.getElementById('island-shelf')
+        };
+
+        const PILL_WIDTHS  = [240, 200, 164, 132]; // with 1, 2, 3 or 4 lines out
+        const PILL_MIN     = 44;
+        const PILL_GAP     = 8;
+        const ISLAND_LEFT  = 76;    // from the island's anchor to its left edge, see the CSS
+        const ISLAND_SMALL = 168;   // widest it gets while closed and left alone
+        const ISLAND_BIG   = 289;   // while hovered or active
+        const SNAP         = 40;
+
+        const pills    = new Map(); // panel -> its pill
+        let shownSides = { left: [], right: [] };
+        let islandArea = null;      // The part of the top bar the closed island needs
+        let islandX    = null;      // Set while the island is being dragged
+        let lineDrag   = null;      // { panel, ghost, target } while a line or a pill is being dragged
+        let cardHome   = null;      // Marks where the open panel belongs inside the island
+
+        const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+        const saveIslandSettings = () => safeSetJSON('zen_island_settings', islandSettings);
+
+        islandSettings.out = (Array.isArray(islandSettings.out) ? islandSettings.out : [])
+            .filter((entry, i, all) => entry && dockPanels[entry.panel] && all.findIndex(e => e && e.panel === entry.panel) === i)
+            .map(entry => ({ panel: entry.panel, side: entry.side === 'right' ? 'right' : 'left' }));
+
+        /* Pills */
+
+        function makePill(panel) {
+            const pill = document.createElement('div');
+            pill.className = 'island-pill';
+            pill.dataset.panel = panel;
+            pill.innerHTML = `
+                <div class="island-pill-body">
+                    <input type="checkbox" class="island-tick" hidden>
+                    <button type="button" class="island-pill-main">
+                        <span class="island-glance-icon" aria-hidden="true"></span>
+                        <span class="island-pill-text">
+                            <span class="island-glance-title"></span>
+                            <span class="island-glance-note"></span>
+                        </span>
+                        <span class="island-pill-key"></span>
+                    </button>
+                    <button type="button" class="island-pill-control" hidden><i class="bx"></i></button>
+                </div>
+                <button type="button" class="island-pill-x" title="Put back in the island"
+                    aria-label="Put ${PANEL_NAMES[panel]} back in the island"><i class="bx bx-x"></i></button>`;
+
+            pill.querySelector('.island-pill-main').addEventListener('click', () => {
+                if (cardPanel === panel) closeCard();
+                else openCard(panel);
+            });
+            pill.querySelector('.island-pill-x').addEventListener('click', () => putBack(panel));
+            pill.querySelector('.island-tick').addEventListener('change', (event) => {
+                const block = currentBlock();
+                if (block) tickCurrentBlock(block, event.target.checked);
+                if (isShowing('today')) renderToday();
+            });
+            pill.querySelector('.island-pill-control').addEventListener('click', () => {
+                if (timerAlarmFiring) stopAlarm();
+                else if (timerInterval) pauseTimer();
+                else {
+                    startTimer();
+                    if (!timerInterval) openCard('timer'); // no time set yet
+                }
+            });
+            pill.addEventListener('pointerdown', (event) => {
+                if (!event.target.closest('.island-pill-x')) dragLine(event, panel);
+            });
+            return pill;
+        }
+
+        function timerGlance() {
+            const time = timerDisplay.textContent.replace(/\s/g, '');
+            const [h, m, s] = time.split(':');
+            return { icon: '', title: time, note: timerTitle(), key: Number(h) ? `${Number(h)}h${m}` : `${m}:${s}` };
+        }
+
+        function fillPill(panel) {
+            const pill = pills.get(panel);
+            if (!pill) return;
+            const data = panel === 'timer' ? timerGlance() : glanceData(panel);
+            const unread = panel === 'notifications' ? notifStore.items.filter(n => !n.read).length : 0;
+            const key = panel === 'timer' ? data.key : unread ? (unread > 99 ? '99+' : String(unread)) : '';
+
+            setIcon(pill.querySelector('.island-glance-icon'), panel === 'today' ? 'bx-calendar-check' : data.icon);
+            setText(pill.querySelector('.island-glance-title'), data.title);
+            setText(pill.querySelector('.island-glance-note'), data.note);
+            pill.querySelector('.island-glance-note').hidden = !data.note;
+            setText(pill.querySelector('.island-pill-key'), key);
+            pill.querySelector('.island-pill-key').hidden = !key;
+            const main = pill.querySelector('.island-pill-main');
+            const label = [`${PANEL_NAMES[panel]}: ${data.title}`, data.note, unread && `${unread} unread`].filter(Boolean).join(', ');
+            if (main.getAttribute('aria-label') !== label) {
+                main.setAttribute('aria-label', label);
+                main.title = panel === 'timer' ? '' : data.title;
+            }
+            main.setAttribute('aria-expanded', String(cardPanel === panel));
+
+            if (panel === 'today') {
+                const tick = pill.querySelector('.island-tick');
+                tick.hidden = !data.block;
+                tick.checked = Boolean(data.block && data.block.done);
+                tick.setAttribute('aria-label', data.title);
+                pill.classList.toggle('is-done', tick.checked);
+            }
+            if (panel === 'timer') {
+                pill.dataset.state = timerState();
+                const control = pill.querySelector('.island-pill-control');
+                const [icon, name] = timerAlarmFiring ? ['bx-bell-slash', 'Stop alarm'] : timerInterval ? ['bx-pause', 'Pause'] : ['bx-play', 'Start'];
+                control.hidden = false;
+                control.title = name;
+                control.setAttribute('aria-label', name);
+                control.firstElementChild.className = `bx ${icon}`;
+            }
+        }
+
+        /* Where everything goes */
+
+        function layoutDock() {
+            dockOn = dockMedia.matches;
+            dock.hidden = !dockOn;
+            if (!dockOn) {
+                ['--island-x', '--island-hover-shift', '--island-open-shift'].forEach(name => dynamicIsland.style.removeProperty(name));
+                if (cardPanel) closeCard();
+                return;
+            }
+
+            const width = document.documentElement.clientWidth;
+            const start = Math.round(pageTitle.getBoundingClientRect().right) + 20;
+            const end = width - 16;
+            const min = start + ISLAND_LEFT;
+            const max = Math.max(min, end - ISLAND_SMALL + ISLAND_LEFT);
+            const { place } = islandSettings;
+            const wanted = islandX !== null ? islandX
+                : place === 'left' ? min : place === 'right' ? max
+                : typeof place === 'number' ? place * width : width / 2;
+            const x = clamp(wanted, min, max);
+
+            // Near an edge the island opens toward the free side instead of leaving the screen
+            const hoverShift = Math.min(0, end - (x - ISLAND_LEFT + ISLAND_BIG));
+            const openHalf = Math.min(460, width - 16) / 2;
+            const openShift = clamp(x, openHalf + 8, width - openHalf - 8) - x;
+            dynamicIsland.style.setProperty('--island-x', x === width / 2 ? '50%' : `${x}px`);
+            dynamicIsland.style.setProperty('--island-hover-shift', `${hoverShift}px`);
+            dynamicIsland.style.setProperty('--island-open-shift', `${openShift}px`);
+
+            const left = x - ISLAND_LEFT + hoverShift;
+            islandArea = { x, min, max, width, left, right: left + ISLAND_BIG };
+            const zones = {
+                left: { from: start, size: Math.max(0, left - 12 - start) },
+                right: { from: islandArea.right + 12, size: Math.max(0, end - islandArea.right - 12) }
+            };
+
+            // The dragged line shows as an empty spot where it would land
+            const sides = { left: [], right: [] };
+            islandSettings.out.forEach(entry => {
+                if (!lineDrag || lineDrag.panel !== entry.panel) sides[entry.side].push(entry.panel);
+            });
+            const room = side => Math.floor((zones[side].size + PILL_GAP) / (PILL_MIN + PILL_GAP));
+            const spread = () => {
+                while (sides.right.length > room('right') && sides.left.length < room('left')) sides.left.push(sides.right.pop());
+                while (sides.left.length > room('left') && sides.right.length < room('right')) sides.right.unshift(sides.left.pop());
+            };
+            spread();
+            if (lineDrag && lineDrag.target && lineDrag.target.side) {
+                sides[lineDrag.target.side].splice(lineDrag.target.index, 0, lineDrag.panel);
+                spread();
+            }
+            shownSides = sides;
+
+            const count = sides.left.length + sides.right.length;
+            const shown = new Set();
+            Object.keys(sides).forEach(side => {
+                const { from, size } = zones[side];
+                const list = sides[side];
+                const pillWidth = Math.floor(Math.min(PILL_WIDTHS[count - 1] || 0, (size - PILL_GAP * (list.length - 1)) / list.length));
+                list.forEach((panel, i) => {
+                    shown.add(panel);
+                    if (!pills.has(panel)) {
+                        pills.set(panel, makePill(panel));
+                        fillPill(panel);
+                    }
+                    const pill = pills.get(panel);
+                    pill.style.left = `${from + i * (pillWidth + PILL_GAP)}px`;
+                    pill.style.width = `${pillWidth}px`;
+                    pill.classList.toggle('is-placeholder', Boolean(lineDrag) && lineDrag.panel === panel);
+                    if (!pill.isConnected) dock.appendChild(pill);
+                });
+                dockZones[side].style.left = `${from}px`;
+                dockZones[side].style.width = `${size}px`;
+                dockZones[side].classList.toggle('is-open', Boolean(lineDrag) && size >= PILL_MIN);
+            });
+            pills.forEach((pill, panel) => {
+                if (shown.has(panel)) return;
+                pill.remove();
+                pills.delete(panel);
+            });
+            placeCard();
+        }
+
+        function refreshDock() {
+            layoutDock();
+            syncIsland();
+            syncTabs();
+        }
+
+        /* The panel under a pill */
+
+        function placeCard() {
+            const pill = cardPanel && pills.get(cardPanel);
+            if (!pill) return;
+            const half = Math.min(460, islandArea.width - 16) / 2;
+            const middle = parseFloat(pill.style.left) + parseFloat(pill.style.width) / 2;
+            card.style.left = `${clamp(middle, half + 8, islandArea.width - half - 8)}px`;
+        }
+
+        // The panel itself moves into the card, so it is the same one the island shows
+        function openCard(panel) {
+            if (menuOpen) openPanel(null);
+            closeCard();
+            hideModeConfirm();
+            const node = dockPanels[panel];
+            cardHome = document.createComment('');
+            node.before(cardHome);
+            card.insertBefore(node, document.getElementById('island-card-close'));
+            cardPanel = panel;
+            card.dataset.panel = panel;
+            card.setAttribute('aria-label', PANEL_NAMES[panel]);
+            card.hidden = false;
+            placeCard();
+            if (panel === 'notifications') { renderNotifs(); markNotifsRead(); }
+            if (panel === 'today') openToday();
+            if (panel === 'clipboard') openShelf();
+            syncIsland();
+        }
+
+        function closeCard() {
+            if (!cardPanel) return;
+            if (card.contains(document.activeElement)) document.activeElement.blur();
+            cardHome.replaceWith(dockPanels[cardPanel]);
+            cardPanel = null;
+            card.hidden = true;
+            hideModeConfirm();
+            syncIsland();
+            queueAlerts();
+        }
+
+        function putBack(panel) {
+            if (cardPanel === panel) closeCard();
+            islandSettings.out = islandSettings.out.filter(entry => entry.panel !== panel);
+            saveIslandSettings();
+            refreshDock();
+        }
+
+        document.getElementById('island-card-close').addEventListener('click', closeCard);
+        document.addEventListener('pointerdown', (event) => {
+            if (cardPanel && !card.contains(event.target) && !event.target.closest('.island-pill')) closeCard();
+        });
+
+        /* Dragging */
+
+        // Calls start once the pointer has really moved, so clicks keep working
+        function trackDrag(event, { start, move, end }) {
+            if (!dockOn || event.button !== 0 || !event.isPrimary) return;
+            const from = { x: event.clientX, y: event.clientY };
+            let last = from;
+            let dragging = false;
+            const onMove = (e) => {
+                if (e.pointerId !== event.pointerId) return;
+                if (e.buttons === 0) { finish(false); return; }
+                last = { x: e.clientX, y: e.clientY };
+                if (!dragging) {
+                    if (Math.hypot(last.x - from.x, last.y - from.y) < 6) return;
+                    dragging = true;
+                    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+                    window.getSelection().removeAllRanges();
+                    document.body.classList.add('is-island-dragging');
+                    start();
+                }
+                move(last.x, last.y, last.x - from.x);
+            };
+            const finish = (dropped) => {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+                window.removeEventListener('pointercancel', onCancel);
+                window.removeEventListener('keydown', onKey, true);
+                if (!dragging) return;
+                document.body.classList.remove('is-island-dragging');
+                // The click that follows a drag shouldn't press anything
+                const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+                window.addEventListener('click', stop, true);
+                setTimeout(() => window.removeEventListener('click', stop, true), 50);
+                end(dropped);
+            };
+            const onUp = (e) => { if (e.pointerId === event.pointerId) finish(true); };
+            const onCancel = (e) => { if (e.pointerId === event.pointerId) finish(false); };
+            const onKey = (e) => {
+                if (e.key !== 'Escape' || !dragging) return;
+                e.preventDefault();
+                e.stopPropagation();
+                finish(false);
+            };
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+            window.addEventListener('pointercancel', onCancel);
+            window.addEventListener('keydown', onKey, true);
+        }
+
+        // Moving the island sideways, only while it is closed
+        dynamicIsland.addEventListener('pointerdown', (event) => {
+            if (menuOpen || dynamicIsland.classList.contains('is-expanded')) return;
+            let from = 0;
+            trackDrag(event, {
+                start: () => {
+                    from = islandArea.x;
+                    closeCard();
+                    try { dynamicIsland.setPointerCapture(event.pointerId); } catch {} // stays full size if the pointer drifts off it
+                    dynamicIsland.classList.add('is-dragging');
+                },
+                move: (x, y, moved) => {
+                    islandX = clamp(from + moved, islandArea.min, islandArea.max);
+                    layoutDock();
+                },
+                end: (dropped) => {
+                    if (dropped) {
+                        const { min, max, width } = islandArea;
+                        islandSettings.place = Math.abs(islandX - width / 2) <= SNAP ? 'center'
+                            : islandX - min <= SNAP ? 'left'
+                            : max - islandX <= SNAP ? 'right'
+                            : islandX / width;
+                        saveIslandSettings();
+                    }
+                    islandX = null;
+                    dynamicIsland.classList.remove('is-dragging');
+                    layoutDock();
+                }
+            });
+        });
+
+        // Where a dragged line would land: a spot beside the island, the island itself, or nowhere
+        function lineTarget(x, y) {
+            if (y > 150) return null;
+            const { left, right } = islandArea;
+            if (x >= left && x <= right) return { island: true };
+            const side = x < left ? 'left' : 'right';
+            if (dockZones[side].offsetWidth < PILL_MIN) return null;
+            const others = shownSides[side].filter(panel => panel !== lineDrag.panel);
+            const index = others.filter(panel => {
+                const pill = pills.get(panel);
+                return x > parseFloat(pill.style.left) + parseFloat(pill.style.width) / 2;
+            }).length;
+            return { side, index };
+        }
+
+        function dragLine(event, panel) {
+            trackDrag(event, {
+                start: () => {
+                    if (menuOpen) openPanel(null);
+                    closeCard();
+                    const isNew = !pills.has(panel);
+                    if (isNew) {
+                        pills.set(panel, makePill(panel));
+                        fillPill(panel);
+                    }
+                    const ghost = pills.get(panel).cloneNode(true);
+                    ghost.classList.add('is-ghost');
+                    ghost.style.width = `${isNew ? 200 : Math.max(120, pills.get(panel).offsetWidth)}px`;
+                    document.body.appendChild(ghost);
+                    lineDrag = { panel, ghost, target: null };
+                    layoutDock();
+                },
+                move: (x, y) => {
+                    lineDrag.ghost.style.left = `${x - lineDrag.ghost.offsetWidth / 2}px`;
+                    lineDrag.ghost.style.top = `${y - 19}px`;
+                    const target = lineTarget(x, y);
+                    if (JSON.stringify(target) === JSON.stringify(lineDrag.target)) return;
+                    lineDrag.target = target;
+                    dynamicIsland.classList.toggle('is-drop-target', Boolean(target && target.island));
+                    layoutDock();
+                },
+                end: (dropped) => {
+                    const { ghost, target } = lineDrag;
+                    if (dropped && target && target.side) {
+                        islandSettings.out = ['left', 'right'].flatMap(side => shownSides[side].map(name => ({ panel: name, side })));
+                    } else if (dropped && target && target.island) {
+                        islandSettings.out = islandSettings.out.filter(entry => entry.panel !== panel);
+                    }
+                    ghost.remove();
+                    lineDrag = null;
+                    dynamicIsland.classList.remove('is-drop-target');
+                    saveIslandSettings();
+                    refreshDock();
+                }
+            });
+        }
+
+        islandRail.addEventListener('pointerdown', (event) => {
+            const tab = event.target.closest('.island-tab');
+            if (menuOpen && tab && dockPanels[tab.dataset.panel]) dragLine(event, tab.dataset.panel);
+        });
+        [dynamicIsland, dock].forEach(el => el.addEventListener('dragstart', event => event.preventDefault()));
+
+        dockMedia.addEventListener('change', refreshDock);
+        window.addEventListener('resize', layoutDock);
+        new ResizeObserver(layoutDock).observe(document.querySelector('.header-left')); // other page title, or sidebar opened
+        layoutDock();
+        void dynamicIsland.offsetWidth;
+        dynamicIsland.classList.add('is-placed'); // from here on it glides to a new place
+
+        /* ---- Restore the saved timer ---- */
+
         const savedTimer = safeGetJSON('zen_timer_state');
         if (savedTimer) {
-            const savedSecs = (Number(savedTimer.hours) || 0) * 3600
+            setInputFromSecs((Number(savedTimer.hours) || 0) * 3600
                 + (Number(savedTimer.minutes) || 0) * 60
-                + (Number(savedTimer.seconds) || 0);
-            setInputFromSecs(savedSecs);
-            showInputTime();
+                + (Number(savedTimer.seconds) || 0));
             timerAlarmOn = Boolean(savedTimer.alarmOn);
+            if (MODE_NAMES[savedTimer.mode]) timerMode = savedTimer.mode;
+            if (PHASE_NAMES[savedTimer.phase]) pomoPhase = savedTimer.phase;
+            pomoRound = Math.max(1, Number(savedTimer.round) || 1);
             updateAlarmUI();
 
-            if (savedTimer.isRunning && savedTimer.endAt) {
-                const secsLeft = Math.ceil((savedTimer.endAt - Date.now()) / 1000);
-                if (secsLeft > 0) {
-                    timerRemaining = secsLeft;
-                    startTimer();
+            if (timerMode === 'stopwatch') {
+                stopwatchMs = Number(savedTimer.stopwatchMs) || 0;
+                if (savedTimer.isRunning && savedTimer.stopwatchFrom) {
+                    stopwatchFrom = savedTimer.stopwatchFrom;
+                    startTicking();
+                }
+            } else if (savedTimer.isRunning && savedTimer.endAt) {
+                if (savedTimer.endAt > Date.now()) {
+                    timerEndAt = savedTimer.endAt;
+                    timerRemaining = Math.ceil((timerEndAt - Date.now()) / 1000);
+                    startTicking();
                 } else {
-                    timerRemaining = 0;
-                    showInputTime();
+                    // It finished while the site was closed
+                    advanceAfterFinish(savedTimer.endAt);
                     saveTimerState();
                 }
             } else if (savedTimer.remaining > 0) {
                 timerRemaining = savedTimer.remaining;
-                showTimerTime(timerRemaining);
             }
         }
+        showCurrentTime();
+        openPanel(null);
+
+        // Wait for the rest of the page to load: the checks read Day Planner data set up below
+        setTimeout(() => {
+            pageReady = true;
+            checkNotifs();
+            syncView();
+        }, 0);
+        loadShelf();
+        setInterval(() => { checkNotifs(); refreshTodayNow(); syncView(); }, 15000);
     }
 
     function esc(str) {
@@ -699,15 +2284,21 @@ document.addEventListener('DOMContentLoaded', () => {
     loadActiveNoteContent();
 
     /* =========================================================
-       4. DAY PLANNER — Daily Intentions, Time Blocks, Habits & Scratchpad
+       4. DAY PLANNER — Daily Intentions, Time Blocks, Tasks & Client Requests
        ========================================================= */
     const dpDateDisplay   = document.getElementById('dp-date-display');
-    const dpResetBtn      = document.getElementById('dp-reset-btn');
-    const dpProgressText  = document.getElementById('dp-progress-text');
-    const dpProgressFill  = document.getElementById('dp-progress-fill');
+    const dpDaysEl        = document.getElementById('dp-days');
+    const dpDaysToggle    = document.getElementById('dp-days-toggle');
     const dpTemplateTabs  = document.getElementById('dp-template-tabs');
     const dpNewTplBtn     = document.getElementById('dp-new-template-btn');
     const dpNewTplForm    = document.getElementById('dp-new-tpl-form');
+    const dpTplControls   = document.getElementById('dp-template-controls');
+    const dpTplPicker     = document.getElementById('dp-tpl-picker');
+    const dpTplCurrent    = document.getElementById('dp-tpl-current');
+    const dpTplName       = document.getElementById('dp-tpl-current-name');
+    const dpTplMenu       = document.getElementById('dp-tpl-menu');
+    const dpClearDayBtn   = document.getElementById('dp-clear-day-btn');
+    const dpClearModal    = document.getElementById('dp-clear-modal');
     const dpNewTplInput   = document.getElementById('dp-new-tpl-input');
     const dpNewTplCancel  = document.getElementById('dp-new-tpl-cancel');
     const dpTimelineList  = document.getElementById('dp-timeline-list');
@@ -730,44 +2321,30 @@ document.addEventListener('DOMContentLoaded', () => {
     const dpDragInput     = document.getElementById('dp-draggable-input');
     const dpDraggablesEl  = document.getElementById('dp-draggables-list');
     const dpSectionEl     = document.getElementById('day-planner');
-    const dpAdjustPrompt  = document.getElementById('dp-time-adjust-prompt');
-    const dpAdjustText    = document.getElementById('dp-adjust-text');
-    const dpAdjustYesBtn  = document.getElementById('dp-adjust-yes-btn');
-    const dpAdjustNoBtn   = document.getElementById('dp-adjust-no-btn');
+    const dpOverlapModal  = document.getElementById('dp-overlap-modal');
+    const dpOverlapText   = document.getElementById('dp-overlap-text');
+    const dpOverlapMoves  = document.getElementById('dp-overlap-moves');
+    const dpOverlapSave   = document.getElementById('dp-overlap-save-btn');
+    const dpOverlapAdjust = document.getElementById('dp-overlap-adjust-btn');
+    const dpOverlapClose  = document.getElementById('dp-overlap-close-btn');
     const dpUndoPrompt    = document.getElementById('dp-time-undo-prompt');
     const dpUndoText      = document.getElementById('dp-undo-text');
     const dpUndoBtn       = document.getElementById('dp-undo-adjust-btn');
     const dpUndoDismiss   = document.getElementById('dp-undo-dismiss-btn');
-    const dpBig3List      = document.getElementById('dp-big3-list');
-    const dpHabitsList    = document.getElementById('dp-habits-list');
-    const dpAddHabitBtn   = document.getElementById('dp-add-habit-btn');
-    const dpScratchpad    = document.getElementById('dp-scratchpad');
-    const dpAutosaveBadge = document.getElementById('dp-autosave-indicator');
+    const dpTasksList     = document.getElementById('dp-tasks-list');
 
     // Default template items for waking up and planning the day
     const DEFAULT_DAY_TEMPLATE = {
         filterPeriod: 'all',
-        big3: [
-            { text: 'Finish main website project milestone', done: false },
-            { text: 'Complete daily learning & code practice', done: false },
-            { text: '30-minute workout or outdoor walk', done: false }
-        ],
-        habits: [
-            { id: 'h1', text: '💧 Drink 500ml water upon waking', done: false },
-            { id: 'h2', text: '🏃 15m Morning stretch / workout', done: false },
-            { id: 'h3', text: '🎯 Review & build today\'s schedule', done: false },
-            { id: 'h4', text: '📖 Read 15 mins', done: false },
-            { id: 'h5', text: '🚫 No mindless social media before work', done: false }
-        ],
         blocks: [
-            { id: 'b1', time: '07:00 - 08:30', task: 'Wake up, hydrate, morning stretch & healthy breakfast', period: 'morning', done: false },
-            { id: 'b2', time: '08:30 - 09:30', task: 'Review priorities, check messages & plan schedule', period: 'morning', done: false },
-            { id: 'b3', time: '09:30 - 12:00', task: 'Deep Focus Session: Main Project Work', period: 'morning', done: false },
-            { id: 'b4', time: '12:00 - 01:00', task: 'Lunch break, walk outside & recharge', period: 'afternoon', done: false },
-            { id: 'b5', time: '01:00 - 03:30', task: 'Secondary tasks, website testing & review', period: 'afternoon', done: false },
-            { id: 'b6', time: '03:30 - 05:00', task: 'Workout session, wrap up work & save progress', period: 'afternoon', done: false },
-            { id: 'b7', time: '06:00 - 08:00', task: 'Dinner, personal hobbies & relax', period: 'evening', done: false },
-            { id: 'b8', time: '09:00 - 10:30', task: 'Wind down, read & prepare for tomorrow', period: 'evening', done: false }
+            { id: 'b1', time: '7:00 AM - 8:30 AM', task: 'Wake up, hydrate, morning stretch & healthy breakfast', period: 'morning', done: false },
+            { id: 'b2', time: '8:30 AM - 9:30 AM', task: 'Review priorities, check messages & plan schedule', period: 'morning', done: false },
+            { id: 'b3', time: '9:30 AM - 12:00 PM', task: 'Deep Focus Session: Main Project Work', period: 'morning', done: false },
+            { id: 'b4', time: '12:00 PM - 1:00 PM', task: 'Lunch break, walk outside & recharge', period: 'afternoon', done: false },
+            { id: 'b5', time: '1:00 PM - 3:30 PM', task: 'Secondary tasks, website testing & review', period: 'afternoon', done: false },
+            { id: 'b6', time: '3:30 PM - 5:00 PM', task: 'Workout session, wrap up work & save progress', period: 'afternoon', done: false },
+            { id: 'b7', time: '6:00 PM - 8:00 PM', task: 'Dinner, personal hobbies & relax', period: 'evening', done: false },
+            { id: 'b8', time: '9:00 PM - 10:30 PM', task: 'Wind down, read & prepare for tomorrow', period: 'evening', done: false }
         ],
         draggables: [
             { id: 'd1', text: 'Deep Focus Work' },
@@ -776,8 +2353,7 @@ document.addEventListener('DOMContentLoaded', () => {
             { id: 'd4', text: 'Emails & Messages' },
             { id: 'd5', text: 'Learning & Reading' },
             { id: 'd6', text: 'Meal / Recharge' }
-        ],
-        scratchpad: ''
+        ]
     };
 
     let dayPlanner = null;
@@ -790,6 +2366,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!dayPlanner || !Array.isArray(dayPlanner.blocks)) {
         dayPlanner = JSON.parse(JSON.stringify(DEFAULT_DAY_TEMPLATE));
         localStorage.setItem('zen_day_planner_data', JSON.stringify(dayPlanner));
+    }
+    // Daily Habits no longer exist: drop what older data or backups still hold
+    if ('habits' in dayPlanner) {
+        delete dayPlanner.habits;
+        safeSetJSON('zen_day_planner_data', dayPlanner);
     }
     if (!Array.isArray(dayPlanner.draggables)) {
         dayPlanner.draggables = JSON.parse(JSON.stringify(DEFAULT_DAY_TEMPLATE.draggables));
@@ -813,21 +2394,180 @@ document.addEventListener('DOMContentLoaded', () => {
                 ]
             }
         ];
-        dayPlanner.activeTemplateId = 'tpl_weekday';
         safeSetJSON('zen_day_planner_data', dayPlanner);
     }
 
-    function getActiveTemplate() {
-        return dayPlanner.templates.find(t => t.id === dayPlanner.activeTemplateId) || dayPlanner.templates[0];
+    const copyBlocks = (blocks, keepTicks = false) =>
+        (blocks || []).map(b => ({ ...b, done: keepTicks ? Boolean(b.done) : false }));
+
+    /* ---- Days of the week ----
+       dayPlanner.week holds one list per day (0 = Sunday). dayPlanner.blocks is always today's list, which
+       the island, its notifications and the Dashboard read. With the day buttons off, dayPlanner.single
+       is the one schedule used every day. */
+    const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    let dpToday   = new Date().getDay();
+    let dpViewDay = dpToday;
+
+    function getWeekStart(now = new Date()) {
+        return new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
     }
 
-    if (!dayPlanner.activeTemplateId || !dayPlanner.templates.some(t => t.id === dayPlanner.activeTemplateId)) {
-        dayPlanner.activeTemplateId = dayPlanner.templates[0].id;
+    function getWeekKey() {
+        const d = getWeekStart();
+        return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    }
+
+    // Point dayPlanner.blocks at today's list, and clear last week's ticks when a new week starts
+    function linkTodayBlocks() {
+        if (dayPlanner.weekKey !== getWeekKey()) {
+            dayPlanner.weekKey = getWeekKey();
+            dayPlanner.week.forEach(blocks => blocks.forEach(b => { b.done = false; }));
+        }
+        dayPlanner.blocks = dayPlanner.weekOn ? dayPlanner.week[dpToday] : dayPlanner.single;
+    }
+
+    function setupWeek() {
+        if (!Array.isArray(dayPlanner.week) || dayPlanner.week.length !== 7 || !dayPlanner.week.every(Array.isArray)) {
+            // First time: today keeps the current blocks, the other days start from Weekday or Weekend
+            const findTemplate = (name) => dayPlanner.templates.find(t => String(t.name || '').trim().toLowerCase() === name);
+            dayPlanner.week = DAY_NAMES.map((_, day) => {
+                if (day === dpToday) return copyBlocks(dayPlanner.blocks, true);
+                const tpl = findTemplate(day === 0 || day === 6 ? 'weekend' : 'weekday');
+                return copyBlocks(tpl ? tpl.blocks : dayPlanner.blocks);
+            });
+            dayPlanner.weekKey = getWeekKey();
+        }
+        if (!Array.isArray(dayPlanner.single)) dayPlanner.single = copyBlocks(dayPlanner.blocks, true);
+        if (typeof dayPlanner.weekOn !== 'boolean') dayPlanner.weekOn = true;
+        linkTodayBlocks();
+    }
+
+    // The list on screen, which can be another day than today
+    function getViewBlocks() {
+        return dayPlanner.weekOn ? dayPlanner.week[dpViewDay] : dayPlanner.blocks;
+    }
+
+    function setViewBlocks(blocks) {
+        if (dayPlanner.weekOn) dayPlanner.week[dpViewDay] = blocks;
+        else dayPlanner.single = blocks;
+        linkTodayBlocks();
+    }
+
+    function showDay(day) {
+        // A half-typed template name belongs to the day it was started on
+        if (day !== dpViewDay) closeNewTplForm();
+        dpViewDay = day;
+        hideTimeUndoPrompt();
+        updateDayPlannerHeader();
+        renderDayButtons();
+        renderTimeBlocks();
+        if (dpTimelineList) dpTimelineList.scrollTop = 0;
+    }
+
+    // Past midnight: move "today" along. The view follows unless the user is in the middle of something.
+    function checkDayChange() {
+        const day = new Date().getDay();
+        if (day === dpToday && dayPlanner.weekKey === getWeekKey()) return;
+        const wasOnToday = dpViewDay === dpToday;
+        dpToday = day;
+        linkTodayBlocks();
+        saveDayPlanner();
+        const busy = dpWheelTarget || dpPendingOverlap || (dpSectionEl && dpSectionEl.contains(document.activeElement) && document.activeElement.matches('input'));
+        if (busy) {
+            renderDayButtons();
+            updateDayPlannerHeader();
+        } else {
+            showDay(wasOnToday ? day : dpViewDay);
+        }
+    }
+
+    function sameSchedule(a, b) {
+        const key = (blocks) => JSON.stringify((blocks || []).map(x => [x.time, x.task]));
+        return key(a) === key(b);
+    }
+
+    // Put a template on a day. Asks first if that would lose something.
+    function fillDay(tpl, day = dpViewDay) {
+        const current = dayPlanner.weekOn ? dayPlanner.week[day] : dayPlanner.blocks;
+        if (!sameSchedule(current, tpl.blocks)) {
+            const keptElsewhere = dayPlanner.templates.some(t => sameSchedule(t.blocks, current));
+            const nothingLost = !current.length || (keptElsewhere && !current.some(b => b.done));
+            const where = dayPlanner.weekOn ? DAY_NAMES[day] : 'your schedule';
+            if (!nothingLost && !confirm(`Replace the blocks in ${where} with "${tpl.name}"?`)) return;
+            dpViewDay = day;
+            setViewBlocks(sortBlocksByTime(copyBlocks(tpl.blocks)));
+            saveDayPlanner();
+        }
+        showDay(day);
+    }
+
+    let dpDraggedTemplateId = null;
+
+    // Lets a template be dropped on an element
+    function acceptTemplateDrop(el, getDay) {
+        el.addEventListener('dragover', (e) => {
+            if (!dpDraggedTemplateId) return;
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = 'copy';
+            el.classList.add('dp-template-target');
+        }, true);
+        el.addEventListener('dragleave', (e) => {
+            if (!el.contains(e.relatedTarget)) el.classList.remove('dp-template-target');
+        });
+        el.addEventListener('drop', (e) => {
+            if (!dpDraggedTemplateId) return;
+            e.preventDefault();
+            e.stopPropagation();
+            el.classList.remove('dp-template-target');
+            const tpl = dayPlanner.templates.find(t => t.id === dpDraggedTemplateId);
+            const day = getDay();
+            // After the drag has ended, so the question does not freeze it
+            if (tpl) window.setTimeout(() => fillDay(tpl, day), 0);
+        }, true);
+    }
+
+    function renderDayButtons() {
+        if (!dpDaysEl || !dpDaysToggle) return;
+        dpDaysEl.style.display = dayPlanner.weekOn ? '' : 'none';
+        dpDaysToggle.setAttribute('aria-pressed', String(dayPlanner.weekOn));
+        const label = dayPlanner.weekOn ? 'Turn off day buttons (one schedule for every day)' : 'Turn on day buttons (own schedule for each day)';
+        dpDaysToggle.title = label;
+        dpDaysToggle.setAttribute('aria-label', label);
+        dpDaysEl.querySelectorAll('.dp-day-btn').forEach((btn, day) => {
+            btn.classList.toggle('is-selected', day === dpViewDay);
+            btn.classList.toggle('is-today', day === dpToday);
+            btn.setAttribute('aria-pressed', String(day === dpViewDay));
+            btn.setAttribute('aria-label', DAY_NAMES[day] + (day === dpToday ? ' (today)' : ''));
+        });
+    }
+
+    if (dpDaysEl) {
+        DAY_NAMES.forEach((name, day) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'dp-day-btn';
+            btn.textContent = name.slice(0, day === 2 || day === 4 ? 2 : 1);
+            btn.title = name;
+            btn.addEventListener('click', () => showDay(day));
+            acceptTemplateDrop(btn, () => day);
+            dpDaysEl.appendChild(btn);
+        });
+    }
+    if (dpTimelineList) acceptTemplateDrop(dpTimelineList, () => dpViewDay);
+
+    if (dpDaysToggle) {
+        dpDaysToggle.addEventListener('click', () => {
+            dayPlanner.weekOn = !dayPlanner.weekOn;
+            linkTodayBlocks();
+            saveDayPlanner();
+            showDay(dpToday);
+        });
     }
 
     let dpDraggedActivity = '';
-    let dpPendingCascade = null;
-    let dpLastCascadeUndo = null;
+    let dpPendingOverlap = null;
+    let dpLastAdjustUndo = null;
     let dpRenamingTemplateId = null;
 
     function parseTimeToken(tokenStr) {
@@ -902,125 +2642,182 @@ document.addEventListener('DOMContentLoaded', () => {
         return resolved;
     }
 
-    function formatTimeToken(absMin, style, is24hStyle) {
-        const norm = ((Math.round(absMin) % 1440) + 1440) % 1440;
-        const h24 = Math.floor(norm / 60);
-        const min = norm % 60;
-        const minStr = String(min).padStart(2, '0');
-
-        if (style.hasAmPm) {
-            const isPm = h24 >= 12;
-            const h12 = h24 % 12 || 12;
-            const hStr = style.padHour ? String(h12).padStart(2, '0') : String(h12);
-            const suffix = style.upperAmPm ? (isPm ? 'PM' : 'AM') : (isPm ? 'pm' : 'am');
-            return `${hStr}:${minStr}${style.ampmSpace ? ' ' : ''}${suffix}`;
-        }
-
-        if (is24hStyle) {
-            const hStr = style.padHour ? String(h24).padStart(2, '0') : String(h24);
-            return `${hStr}:${minStr}`;
-        }
-
-        const h12 = h24 % 12 || 12;
-        const hStr = style.padHour ? String(h12).padStart(2, '0') : String(h12);
-        return `${hStr}:${minStr}`;
+    function formatClockTime(absMin) {
+        const p = absMinToWheelParts(absMin);
+        return `${p.hr}:${p.min} ${p.ampm}`;
     }
 
-    function formatTimeRange(startAbs, endAbs, parsedMeta) {
-        const s = formatTimeToken(startAbs, parsedMeta.start, parsedMeta.is24hStyle);
-        const e = formatTimeToken(endAbs, parsedMeta.end, parsedMeta.is24hStyle);
-        return `${s}${parsedMeta.sep}${e}`;
+    function formatClockRange(range) {
+        return `${formatClockTime(range.startAbs)} - ${formatClockTime(range.endAbs)}`;
     }
 
-    function hideTimeAdjustPrompt() {
-        dpPendingCascade = null;
-        if (dpAdjustPrompt) dpAdjustPrompt.style.display = 'none';
+    // Blocks in time order. Times that cannot be read stay at the end.
+    function sortBlocksByTime(blocks) {
+        const startOf = new Map(blocks.map(b => {
+            const range = parseTimeRange(b.time);
+            return [b, range ? range.startAbs % 1440 : 1440];
+        }));
+        return blocks.slice().sort((a, b) => startOf.get(a) - startOf.get(b));
+    }
+
+    // Older blocks have times like "01:00 - 03:30". Their list order tells morning from afternoon,
+    // so work that out before sorting and write it down as AM/PM.
+    function upgradeBlockTimes(blocks) {
+        const ranges = resolveTimelineRanges(blocks);
+        blocks.forEach((block, i) => {
+            if (ranges[i]) block.time = formatClockRange(ranges[i]);
+        });
+        return sortBlocksByTime(blocks);
+    }
+
+    // Shared minutes of two ranges, also when one of them runs past midnight
+    function overlapMinutes(a, b) {
+        return [-1440, 0, 1440].reduce((sum, shift) =>
+            sum + Math.max(0, Math.min(a.endAbs, b.endAbs + shift) - Math.max(a.startAbs, b.startAbs + shift)), 0);
+    }
+
+    // The block that starts first stays. Each later one moves only as far as needed.
+    // Returns [{ id, range }], or null when the blocks would be pushed past midnight.
+    function planOverlapMoves(items, changed) {
+        const minutesAfter = (from, to) => ((to.startAbs - from.startAbs) % 1440 + 1440) % 1440;
+        let anchor = changed;
+        let anchorEnd = -1;
+        items.forEach(item => {
+            const gap = minutesAfter(item.range, changed.range);
+            const left = item.range.endAbs - item.range.startAbs - gap; // how far it runs into the changed block
+            if (item !== changed && gap > 0 && left > 0 && left > anchorEnd) {
+                anchor = item;
+                anchorEnd = left;
+            }
+        });
+
+        const base = anchor.range.startAbs % 1440;
+        let busyUntil = base + anchor.range.endAbs - anchor.range.startAbs;
+        const following = items.filter(item => item !== anchor)
+            .map(item => ({ item, start: base + minutesAfter(anchor.range, item.range) }))
+            .sort((a, b) => a.start - b.start || (b.item === changed) - (a.item === changed));
+        const moves = [];
+        for (const { item, start } of following) {
+            if (start >= busyUntil) break;
+            const end = busyUntil + item.range.endAbs - item.range.startAbs;
+            if (Math.floor(busyUntil / 1440) !== Math.floor(start / 1440) || end > base + 1440) return null;
+            moves.push({ id: item.id, task: item.task, range: { startAbs: busyUntil, endAbs: end } });
+            busyUntil = end;
+        }
+        return moves;
     }
 
     function hideTimeUndoPrompt() {
-        dpLastCascadeUndo = null;
+        dpLastAdjustUndo = null;
         if (dpUndoPrompt) dpUndoPrompt.style.display = 'none';
     }
 
-    function formatDeltaLabel(deltaMin) {
-        const abs = Math.abs(deltaMin);
-        const sign = deltaMin > 0 ? '+' : '-';
-        if (abs >= 60) {
-            const h = Math.floor(abs / 60);
-            const m = abs % 60;
-            return m ? `${sign}${h}h ${m}m` : `${sign}${h}h`;
+    // Every new or changed time goes through here.
+    // change: { id, time } for an existing block, { task, time, onSaved, onUndo } for a new one
+    function requestBlockTime(change) {
+        const range = parseTimeRange(change.time);
+        if (!range) return;
+        const existing = getViewBlocks().find(b => b.id === change.id);
+        if (existing && existing.time === change.time) return;
+
+        const changed = {
+            id: existing ? existing.id : 'b_' + Date.now(),
+            task: (existing ? existing.task : change.task) || 'Untitled block',
+            range
+        };
+        const others = getViewBlocks()
+            .filter(b => b !== existing)
+            .map(b => ({ id: b.id, task: b.task || 'Untitled block', range: parseTimeRange(b.time) }))
+            .filter(item => item.range);
+        const clashes = others.filter(item => overlapMinutes(range, item.range) > 0);
+        const pending = { change, existing, changed, moves: [] };
+
+        if (!clashes.length || !dpOverlapModal) {
+            applyBlockTime(pending);
+            return;
         }
-        return `${sign}${abs}m`;
+
+        pending.moves = planOverlapMoves([changed, ...others], changed);
+        dpPendingOverlap = pending;
+
+        const first = clashes[0];
+        const minutes = overlapMinutes(range, first.range);
+        const length = [Math.floor(minutes / 60) && `${Math.floor(minutes / 60)}h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' ');
+        const more = clashes.length - 1;
+        dpOverlapText.textContent = `${formatClockRange(range)} overlaps "${first.task}" (${formatClockRange(first.range)}) by ${length}`
+            + (more ? `, and ${more} other block${more > 1 ? 's' : ''}` : '') + '. Are you sure?';
+
+        const rows = (pending.moves || []).slice(0, 3).map(m => `<li><span>${esc(m.task)}</span><b>${formatClockRange(m.range)}</b></li>`);
+        const hidden = pending.moves ? pending.moves.length - rows.length : 0;
+        dpOverlapMoves.innerHTML = pending.moves
+            ? `<p>Adjust following would move:</p><ul>${rows.join('')}</ul>${hidden ? `<p>+ ${hidden} more</p>` : ''}`
+            : '<p>There is not enough room before midnight to move the later blocks.</p>';
+        dpOverlapAdjust.disabled = !pending.moves;
+        dpOverlapModal.style.display = 'flex';
+        dpOverlapSave.focus();
     }
 
-    function promptTimeCascade(blockIdx, oldRange, newRange, snapshot) {
+    function applyBlockTime({ change, existing, changed }, moves = []) {
+        const oldTimes = getViewBlocks().map(b => ({ id: b.id, time: b.time }));
         hideTimeUndoPrompt();
-        const deltaMin = newRange.endAbs - oldRange.endAbs;
-        if (deltaMin === 0) {
-            hideTimeAdjustPrompt();
-            return;
+
+        if (existing) {
+            existing.time = formatClockRange(changed.range);
+        } else {
+            getViewBlocks().push({ id: changed.id, time: formatClockRange(changed.range), task: change.task, done: false });
         }
-
-        const updates = [];
-        for (let j = blockIdx + 1; j < dayPlanner.blocks.length; j++) {
-            const meta = snapshot[j];
-            if (!meta) continue;
-            updates.push({
-                id: dayPlanner.blocks[j].id,
-                task: dayPlanner.blocks[j].task || 'Next block',
-                oldTime: dayPlanner.blocks[j].time,
-                newTime: formatTimeRange(meta.startAbs + deltaMin, meta.endAbs + deltaMin, meta)
-            });
-        }
-
-        if (updates.length === 0) {
-            hideTimeAdjustPrompt();
-            return;
-        }
-
-        dpPendingCascade = updates;
-        const editedTask = (dayPlanner.blocks[blockIdx].task || 'This block').trim();
-        const firstNext = updates[0];
-        if (dpAdjustText) {
-            dpAdjustText.textContent = `"${editedTask}" shifted by ${formatDeltaLabel(deltaMin)}. Update ${updates.length} following block${updates.length > 1 ? 's' : ''} (e.g. "${firstNext.task}" → ${firstNext.newTime})?`;
-        }
-        if (dpAdjustPrompt) dpAdjustPrompt.style.display = 'flex';
-    }
-
-    if (dpAdjustYesBtn) {
-        dpAdjustYesBtn.addEventListener('click', () => {
-            if (!dpPendingCascade) return;
-            const applied = dpPendingCascade;
-            dpLastCascadeUndo = applied.map(u => ({ id: u.id, oldTime: u.oldTime }));
-            applied.forEach(upd => {
-                const target = dayPlanner.blocks.find(b => b.id === upd.id);
-                if (target) target.time = upd.newTime;
-            });
-            hideTimeAdjustPrompt();
-            saveDayPlanner();
-            renderTimeBlocks();
-
-            if (dpUndoText) {
-                dpUndoText.textContent = `Updated ${applied.length} following time block${applied.length > 1 ? 's' : ''}.`;
-            }
-            if (dpUndoPrompt) dpUndoPrompt.style.display = 'flex';
+        moves.forEach(move => {
+            const block = getViewBlocks().find(b => b.id === move.id);
+            if (block) block.time = formatClockRange(move.range);
         });
+        setViewBlocks(sortBlocksByTime(getViewBlocks()));
+        saveDayPlanner();
+        renderTimeBlocks(changed.id);
+        if (change.onSaved) change.onSaved();
+
+        if (moves.length && dpUndoPrompt) {
+            dpLastAdjustUndo = { oldTimes, addedId: existing ? null : changed.id, onUndo: change.onUndo };
+            dpUndoText.textContent = `Moved ${moves.length} block${moves.length > 1 ? 's' : ''} so nothing overlaps.`;
+            dpUndoPrompt.style.display = 'flex';
+        }
     }
 
-    if (dpAdjustNoBtn) {
-        dpAdjustNoBtn.addEventListener('click', hideTimeAdjustPrompt);
+    // Leaving without choosing saves nothing
+    function closeOverlapModal() {
+        dpPendingOverlap = null;
+        if (dpOverlapModal) dpOverlapModal.style.display = 'none';
+    }
+
+    if (dpOverlapModal) {
+        const finish = (adjust) => {
+            const pending = dpPendingOverlap;
+            closeOverlapModal();
+            if (pending) applyBlockTime(pending, adjust ? pending.moves : []);
+        };
+        dpOverlapSave.addEventListener('click', () => finish(false));
+        dpOverlapAdjust.addEventListener('click', () => finish(true));
+        dpOverlapClose.addEventListener('click', closeOverlapModal);
+        dpOverlapModal.addEventListener('click', (e) => {
+            if (e.target === dpOverlapModal) closeOverlapModal();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && dpPendingOverlap) closeOverlapModal();
+        });
     }
 
     if (dpUndoBtn) {
         dpUndoBtn.addEventListener('click', () => {
-            if (!dpLastCascadeUndo) return;
-            dpLastCascadeUndo.forEach(item => {
-                const target = dayPlanner.blocks.find(b => b.id === item.id);
-                if (target) target.time = item.oldTime;
+            if (!dpLastAdjustUndo) return;
+            const { oldTimes, addedId, onUndo } = dpLastAdjustUndo;
+            oldTimes.forEach(old => {
+                const block = getViewBlocks().find(b => b.id === old.id);
+                if (block) block.time = old.time;
             });
+            setViewBlocks(sortBlocksByTime(getViewBlocks().filter(b => b.id !== addedId)));
             hideTimeUndoPrompt();
             saveDayPlanner();
             renderTimeBlocks();
+            if (onUndo) onUndo();
         });
     }
 
@@ -1029,15 +2826,81 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function saveDayPlanner() {
-        const activeTpl = getActiveTemplate();
-        if (activeTpl) {
-            activeTpl.blocks = JSON.parse(JSON.stringify(dayPlanner.blocks));
-        }
         safeSetJSON('zen_day_planner_data', dayPlanner);
-        if (dpAutosaveBadge) {
-            dpAutosaveBadge.innerHTML = '<i class="bx bx-check"></i> Auto-saved';
-            dpAutosaveBadge.style.opacity = '1';
+    }
+
+    // Highlight the template that matches the schedule on screen
+    function markActiveTemplate() {
+        if (!dpTemplateTabs) return;
+        const match = dayPlanner.templates.find(t => sameSchedule(t.blocks, getViewBlocks()));
+        dpTemplateTabs.querySelectorAll('.dp-template-tab').forEach(tab => {
+            const isCurrent = Boolean(match) && tab.dataset.id === match.id;
+            tab.classList.toggle('active', isCurrent);
+            if (isCurrent) tab.setAttribute('aria-current', 'true');
+            else tab.removeAttribute('aria-current');
+        });
+        // Save template only shows while the blocks are not a template yet
+        if (dpTplControls) {
+            dpTplControls.hidden = Boolean(match) || !getViewBlocks().length;
+            if (dpTplControls.hidden) closeNewTplForm();
         }
+        if (!dpTplCurrent) return;
+        // The button names the template the viewed day matches, or Custom
+        const name = match ? match.name || 'Untitled' : 'Custom';
+        dpTplName.textContent = name;
+        dpTplCurrent.draggable = Boolean(match);
+        dpTplCurrent.dataset.id = match ? match.id : '';
+        dpTplCurrent.title = match ? 'Change template, or drag it onto a day' : 'Choose a template';
+        dpTplCurrent.setAttribute('aria-label', 'Template: ' + name);
+    }
+
+    function makeTemplateDraggable(el, getId) {
+        el.addEventListener('dragstart', (e) => {
+            dpDraggedTemplateId = getId();
+            e.dataTransfer.effectAllowed = 'copy';
+            // Custom type: blocks only accept plain text, so a template cannot rename one
+            e.dataTransfer.setData('application/x-zen-template', dpDraggedTemplateId);
+            // Wait a moment, so the drag picture is taken before the menu fades away
+            window.setTimeout(() => {
+                if (dpDraggedTemplateId && dpSectionEl) dpSectionEl.classList.add('dp-is-dragging-template');
+            }, 0);
+        });
+        el.addEventListener('dragend', () => {
+            dpDraggedTemplateId = null;
+            if (dpSectionEl) dpSectionEl.classList.remove('dp-is-dragging-template');
+            document.querySelectorAll('.dp-template-target').forEach(t => t.classList.remove('dp-template-target'));
+            closeTemplateMenu();
+        });
+    }
+
+    function closeNewTplForm() {
+        if (!dpNewTplForm || !dpNewTplBtn || !dpNewTplInput) return;
+        dpNewTplForm.style.display = 'none';
+        dpNewTplBtn.style.display = '';
+        dpNewTplInput.value = '';
+    }
+
+    function closeTemplateMenu(focusButton = false) {
+        if (!dpTplMenu || dpTplMenu.hidden) return;
+        dpTplMenu.hidden = true;
+        dpTplCurrent.setAttribute('aria-expanded', 'false');
+        if (focusButton) dpTplCurrent.focus();
+    }
+
+    if (dpTplPicker && dpTplCurrent && dpTplMenu) {
+        dpTplCurrent.addEventListener('click', () => {
+            if (!dpTplMenu.hidden) return closeTemplateMenu();
+            dpTplMenu.hidden = false;
+            dpTplCurrent.setAttribute('aria-expanded', 'true');
+        });
+        makeTemplateDraggable(dpTplCurrent, () => dpTplCurrent.dataset.id);
+        document.addEventListener('pointerdown', (e) => {
+            if (!dpTplPicker.contains(e.target)) closeTemplateMenu();
+        });
+        dpTplPicker.addEventListener('keydown', (e) => {
+            // Escape while renaming only cancels the rename
+            if (e.key === 'Escape' && !e.defaultPrevented) closeTemplateMenu(true);
+        });
     }
 
     function renderTemplateTabs() {
@@ -1045,7 +2908,6 @@ document.addEventListener('DOMContentLoaded', () => {
         dpTemplateTabs.innerHTML = '';
 
         dayPlanner.templates.forEach(tpl => {
-            const isActive = tpl.id === dayPlanner.activeTemplateId;
             if (dpRenamingTemplateId === tpl.id) {
                 const form = document.createElement('form');
                 form.className = 'dp-new-tpl-form';
@@ -1084,15 +2946,29 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             const tab = document.createElement('div');
-            tab.className = 'dp-template-tab' + (isActive ? ' active' : '');
-            tab.setAttribute('role', 'tab');
-            tab.setAttribute('aria-selected', String(isActive));
-            tab.title = 'Click to switch template · Double-click to rename';
+            tab.className = 'dp-template-tab';
+            tab.dataset.id = tpl.id;
+            tab.draggable = true;
+            tab.tabIndex = 0;
+            tab.setAttribute('role', 'button');
+            tab.title = 'Click to use it here, or drag it onto a day';
+            makeTemplateDraggable(tab, () => tpl.id);
+            tab.addEventListener('keydown', (e) => {
+                if (e.target !== tab || (e.key !== 'Enter' && e.key !== ' ')) return;
+                e.preventDefault();
+                closeTemplateMenu(true);
+                fillDay(tpl);
+            });
 
             const label = document.createElement('span');
             label.className = 'dp-tpl-tab-label';
             label.textContent = tpl.name || 'Untitled';
             tab.appendChild(label);
+
+            const count = document.createElement('span');
+            count.className = 'dp-tpl-count';
+            count.textContent = tpl.blocks.length + (tpl.blocks.length === 1 ? ' block' : ' blocks');
+            tab.appendChild(count);
 
             const actions = document.createElement('span');
             actions.className = 'dp-tpl-tab-actions';
@@ -1121,15 +2997,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     e.stopPropagation();
                     if (!confirm(`Delete template "${tpl.name}"?`)) return;
                     dayPlanner.templates = dayPlanner.templates.filter(t => t.id !== tpl.id);
-                    if (dayPlanner.activeTemplateId === tpl.id) {
-                        dayPlanner.activeTemplateId = dayPlanner.templates[0].id;
-                        dayPlanner.blocks = JSON.parse(JSON.stringify(dayPlanner.templates[0].blocks || []));
-                    }
-                    hideTimeAdjustPrompt();
-                    hideTimeUndoPrompt();
                     saveDayPlanner();
                     renderTemplateTabs();
-                    renderTimeBlocks();
                 });
                 actions.appendChild(delBtn);
             }
@@ -1137,45 +3006,31 @@ document.addEventListener('DOMContentLoaded', () => {
             tab.appendChild(actions);
 
             tab.addEventListener('click', () => {
-                if (dayPlanner.activeTemplateId === tpl.id) return;
-                // Sync current blocks to current template before switching
-                saveDayPlanner();
-                dayPlanner.activeTemplateId = tpl.id;
-                dayPlanner.blocks = JSON.parse(JSON.stringify(tpl.blocks || []));
-                hideTimeAdjustPrompt();
-                hideTimeUndoPrompt();
-                safeSetJSON('zen_day_planner_data', dayPlanner);
-                renderTemplateTabs();
-                renderTimeBlocks();
-            });
-
-            tab.addEventListener('dblclick', (e) => {
-                e.stopPropagation();
-                dpRenamingTemplateId = tpl.id;
-                renderTemplateTabs();
+                closeTemplateMenu();
+                fillDay(tpl);
             });
 
             dpTemplateTabs.appendChild(tab);
         });
+        markActiveTemplate();
     }
 
     if (dpNewTplBtn && dpNewTplForm && dpNewTplInput) {
         dpNewTplBtn.addEventListener('click', () => {
             dpNewTplBtn.style.display = 'none';
-            dpNewTplForm.style.display = 'inline-flex';
+            dpNewTplForm.style.display = 'flex';
             dpNewTplInput.value = '';
             dpNewTplInput.focus();
         });
 
-        const closeNewTplForm = () => {
-            dpNewTplForm.style.display = 'none';
-            dpNewTplBtn.style.display = 'inline-flex';
-            dpNewTplInput.value = '';
-        };
-
         if (dpNewTplCancel) {
             dpNewTplCancel.addEventListener('click', closeNewTplForm);
         }
+        dpNewTplForm.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            closeNewTplForm();
+            dpNewTplBtn.focus();
+        });
 
         dpNewTplForm.addEventListener('submit', (e) => {
             e.preventDefault();
@@ -1184,21 +3039,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 dpNewTplInput.focus();
                 return;
             }
-            saveDayPlanner();
-            const newTpl = {
-                id: 'tpl_' + Date.now(),
-                name,
-                blocks: []
-            };
-            dayPlanner.templates.push(newTpl);
-            dayPlanner.activeTemplateId = newTpl.id;
-            dayPlanner.blocks = [];
-            hideTimeAdjustPrompt();
-            hideTimeUndoPrompt();
+            // The same name updates that template
+            const blocks = copyBlocks(getViewBlocks());
+            const existing = dayPlanner.templates.find(t => String(t.name || '').trim().toLowerCase() === name.toLowerCase());
+            if (existing) {
+                if (!confirm(`Update "${existing.name}" with the blocks on screen?`)) return;
+                existing.blocks = blocks;
+            } else {
+                dayPlanner.templates.push({ id: 'tpl_' + Date.now(), name, blocks });
+            }
             saveDayPlanner();
             closeNewTplForm();
             renderTemplateTabs();
-            renderTimeBlocks();
+            if (dpTplCurrent) dpTplCurrent.focus();
         });
     }
 
@@ -1209,7 +3062,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const WHEEL_HOURS = ['1','2','3','4','5','6','7','8','9','10','11','12'];
     const WHEEL_MINS = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
     const WHEEL_AMPM = ['AM', 'PM'];
-    let dpWheelTarget = null; // { mode: 'block', blockId } | { mode: 'quick' }
+    let dpWheelTarget = null; // { mode: 'block', blockId } | { mode: 'new', task, time } | { mode: 'quick' }
 
     function createWheelColumn(colEl, items, onChange) {
         if (!colEl) return null;
@@ -1327,16 +3180,16 @@ document.addEventListener('DOMContentLoaded', () => {
         let endAbs = 9 * 60;
 
         if (target.mode === 'block') {
-            const idx = dayPlanner.blocks.findIndex(b => b.id === target.blockId);
+            const idx = getViewBlocks().findIndex(b => b.id === target.blockId);
             if (idx !== -1) {
-                const resolved = resolveTimelineRanges(dayPlanner.blocks)[idx];
+                const resolved = resolveTimelineRanges(getViewBlocks())[idx];
                 if (resolved) {
                     startAbs = resolved.startAbs;
                     endAbs = resolved.endAbs;
                 }
             }
-        } else if (target.mode === 'quick' && dpInputTime) {
-            const parsed = parseTimeRange(dpInputTime.value);
+        } else {
+            const parsed = parseTimeRange(target.mode === 'new' ? target.time : dpInputTime && dpInputTime.value);
             if (parsed) {
                 startAbs = parsed.startAbs;
                 endAbs = parsed.endAbs;
@@ -1383,31 +3236,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            if (target.mode === 'block') {
-                const blockIdx = dayPlanner.blocks.findIndex(b => b.id === target.blockId);
-                if (blockIdx === -1) {
-                    closeWheelPicker();
-                    return;
-                }
-
-                const snapshot = resolveTimelineRanges(dayPlanner.blocks);
-                const oldRange = snapshot[blockIdx];
-                const prevEndAbs = blockIdx > 0 && snapshot[blockIdx - 1]
-                    ? snapshot[blockIdx - 1].endAbs
-                    : null;
-
-                dayPlanner.blocks[blockIdx].time = formatted;
-                saveDayPlanner();
-                closeWheelPicker();
-                renderTimeBlocks(target.blockId);
-
-                const newRange = parseTimeRange(formatted, prevEndAbs);
-                if (oldRange && newRange) {
-                    promptTimeCascade(blockIdx, oldRange, newRange, snapshot);
-                } else {
-                    hideTimeAdjustPrompt();
-                }
-            }
+            closeWheelPicker();
+            requestBlockTime(target.mode === 'new'
+                ? { task: target.task, time: formatted }
+                : { id: target.blockId, time: formatted });
         });
     }
 
@@ -1418,6 +3250,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Current date
     function updateDayPlannerHeader() {
         const now = new Date();
+        if (dayPlanner.weekOn) now.setDate(now.getDate() - now.getDay() + dpViewDay);
         if (dpDateDisplay) {
             const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
             dpDateDisplay.textContent = now.toLocaleDateString(undefined, options);
@@ -1427,62 +3260,38 @@ document.addEventListener('DOMContentLoaded', () => {
     function addDroppedNewBlock(activityText) {
         const clean = String(activityText || '').trim();
         if (!clean) return;
-        const resolved = resolveTimelineRanges(dayPlanner.blocks);
-        const lastRange = resolved.filter(Boolean).pop();
-        let defaultTime = '8:00 AM - 9:00 AM';
-        if (lastRange) {
-            const sp = absMinToWheelParts(lastRange.endAbs);
-            const ep = absMinToWheelParts(lastRange.endAbs + 60);
-            defaultTime = `${sp.hr}:${sp.min} ${sp.ampm} - ${ep.hr}:${ep.min} ${ep.ampm}`;
-        }
-        const newId = 'b_' + Date.now();
-        dayPlanner.blocks.push({
-            id: newId,
-            time: defaultTime,
-            task: clean,
-            done: false
-        });
-        saveDayPlanner();
-        renderTimeBlocks(newId);
-        openWheelPicker({ mode: 'block', blockId: newId });
+        // Suggest the hour after the last block. It is added once a time is set.
+        const ranges = getViewBlocks().map(b => parseTimeRange(b.time)).filter(Boolean);
+        const start = ranges.length ? Math.max(...ranges.map(r => r.endAbs)) : 8 * 60;
+        openWheelPicker({ mode: 'new', task: clean, time: formatClockRange({ startAbs: start, endAbs: start + 60 }) });
     }
 
     // Render Timeline Blocks
     function renderTimeBlocks(flashBlockId = null) {
         if (!dpTimelineList) return;
 
-        const blocks = dayPlanner.blocks;
+        const blocks = getViewBlocks();
+        if (dpClearDayBtn) dpClearDayBtn.disabled = !blocks.length;
 
-        // Update progress bar
-        const total = blocks.length;
-        const doneCount = blocks.filter(b => b.done).length;
-        const pct = total === 0 ? 0 : Math.round((doneCount / total) * 100);
-
-        if (dpProgressText) {
-            dpProgressText.textContent = `${doneCount} of ${total} completed (${pct}%)`;
-        }
-        if (dpProgressFill) {
-            dpProgressFill.style.width = `${pct}%`;
-        }
+        markActiveTemplate();
 
         const blocksHtml = blocks.length === 0
             ? `
                 <div style="text-align:center; padding: 2.25rem 1rem; color: var(--color-text-dim);">
                     <i class="bx bx-time" style="font-size: 2.5rem; margin-bottom: 0.5rem; display:block;"></i>
-                    <p style="font-size: 0.9rem;">No blocks in this template yet.</p>
-                    <p style="font-size: 0.78rem;">Drag an activity from the right or add a time block below.</p>
+                    <p style="font-size: 0.9rem;">No blocks here yet.</p>
+                    <p style="font-size: 0.78rem;">Drag a quick block from the right or add a time block below.</p>
                 </div>
             `
             : blocks.map(b => {
                 const flashCls = flashBlockId === b.id ? ' dp-just-dropped' : '';
                 return `
                     <div class="dp-block-item ${b.done ? 'is-done' : ''}${flashCls}" data-id="${b.id}">
-                        <input type="checkbox" class="dp-block-checkbox" ${b.done ? 'checked' : ''} title="Mark done">
                         <button type="button" class="dp-block-time" title="Click to drag &amp; pick time" aria-label="Change time: ${esc(b.time)}">
-                            <i class="bx bx-time-five"></i>
+                            <i class="bx bx-timer"></i>
                             <span>${esc(b.time)}</span>
                         </button>
-                        <input type="text" class="dp-block-task" value="${esc(b.task)}" title="Click to edit task (or drop an activity here)" aria-label="Block task">
+                        <input type="text" class="dp-block-task" value="${esc(b.task)}" title="Click to edit task (or drop a quick block here)" aria-label="Block task">
                         <button type="button" class="dp-block-del-btn" title="Delete block">
                             <i class="bx bx-trash"></i>
                         </button>
@@ -1497,25 +3306,18 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
         `;
 
+        const flashEl = dpTimelineList.querySelector('.dp-just-dropped');
+        if (flashEl) flashEl.scrollIntoView({ block: 'nearest' });
+
         // Wire up block listeners + drop onto existing time block
         dpTimelineList.querySelectorAll('.dp-block-item').forEach(itemEl => {
             const id = itemEl.getAttribute('data-id');
-            const block = dayPlanner.blocks.find(b => b.id === id);
+            const block = getViewBlocks().find(b => b.id === id);
             if (!block) return;
 
-            const chk = itemEl.querySelector('.dp-block-checkbox');
             const timeBtn = itemEl.querySelector('.dp-block-time');
             const taskIn = itemEl.querySelector('.dp-block-task');
             const delBtn = itemEl.querySelector('.dp-block-del-btn');
-
-            if (chk) {
-                chk.addEventListener('change', () => {
-                    block.done = chk.checked;
-                    itemEl.classList.toggle('is-done', block.done);
-                    saveDayPlanner();
-                    renderTimeBlocks();
-                });
-            }
 
             if (timeBtn) {
                 timeBtn.addEventListener('click', () => {
@@ -1532,8 +3334,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (delBtn) {
                 delBtn.addEventListener('click', () => {
-                    dayPlanner.blocks = dayPlanner.blocks.filter(b => b.id !== id);
-                    hideTimeAdjustPrompt();
+                    setViewBlocks(getViewBlocks().filter(b => b.id !== id));
                     hideTimeUndoPrompt();
                     saveDayPlanner();
                     renderTimeBlocks();
@@ -1589,13 +3390,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Render Draggable Activities Bank (Right Column)
+    // Render Quick Blocks (Right Column)
     function renderDraggables() {
         if (!dpDraggablesEl) return;
         if (!Array.isArray(dayPlanner.draggables)) dayPlanner.draggables = [];
 
         if (dayPlanner.draggables.length === 0) {
-            dpDraggablesEl.innerHTML = `<span style="font-size: var(--font-size-xs); color: var(--color-text-dim);">No activities yet. Add one above to drag onto a time slot.</span>`;
+            dpDraggablesEl.innerHTML = `<span style="font-size: var(--font-size-xs); color: var(--color-text-dim);">No quick blocks yet. Add one above to drag onto a time slot.</span>`;
             return;
         }
 
@@ -1603,7 +3404,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="dp-draggable-chip" draggable="true" data-id="${item.id}" title="Drag onto any time block">
                 <i class="bx bx-grid-vertical dp-draggable-grip"></i>
                 <span class="dp-draggable-label">${esc(item.text)}</span>
-                <button type="button" class="dp-draggable-del" title="Remove activity" aria-label="Remove ${esc(item.text)}">
+                <button type="button" class="dp-draggable-del" title="Remove quick block" aria-label="Remove ${esc(item.text)}">
                     <i class="bx bx-x"></i>
                 </button>
             </div>
@@ -1660,107 +3461,40 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Render The Big 3 Priorities
-    function renderBig3() {
-        if (!dpBig3List) return;
+    // Tasks: the In Progress and To Do cards of the Kanban board
+    const dpTickedTasks = new Map(); // card id -> timeout, a moment to undo a wrong tick
 
-        // Ensure 3 items exist
-        if (!Array.isArray(dayPlanner.big3) || dayPlanner.big3.length < 3) {
-            dayPlanner.big3 = [
-                { text: '', done: false },
-                { text: '', done: false },
-                { text: '', done: false }
-            ];
-        }
-
-        const icons = ['⭐', '🎯', '🚀'];
-        dpBig3List.innerHTML = dayPlanner.big3.map((item, idx) => `
-            <div class="dp-big3-item ${item.done ? 'is-done' : ''}" data-idx="${idx}">
-                <input type="checkbox" class="dp-block-checkbox dp-big3-check" ${item.done ? 'checked' : ''} title="Mark priority completed">
-                <span class="dp-big3-num">${icons[idx] || (idx + 1)}</span>
-                <input type="text" class="dp-big3-input" value="${esc(item.text || '')}" placeholder="Priority #${idx + 1} for today...">
-            </div>
-        `).join('');
-
-        dpBig3List.querySelectorAll('.dp-big3-item').forEach(el => {
-            const idx = parseInt(el.getAttribute('data-idx'));
-            const chk = el.querySelector('.dp-big3-check');
-            const input = el.querySelector('.dp-big3-input');
-
-            if (chk) {
-                chk.addEventListener('change', () => {
-                    dayPlanner.big3[idx].done = chk.checked;
-                    el.classList.toggle('is-done', chk.checked);
-                    saveDayPlanner();
-                });
-            }
-
-            if (input) {
-                input.addEventListener('input', () => {
-                    dayPlanner.big3[idx].text = input.value;
-                    saveDayPlanner();
-                });
-            }
-        });
+    function renderPlannerTasks() {
+        if (!dpTasksList) return;
+        const scroll = dpTasksList.scrollTop;
+        dpTasksList.innerHTML = [['doing', 'In Progress', 'Nothing in progress.'], ['todo', 'To Do', 'Nothing to do.']].map(([column, name, empty]) => {
+            const cards = dayPlanner.kanban.filter(c => c.column === column);
+            return `
+            <div class="dp-tasks-group" data-column="${column}">
+                <div class="dp-tasks-head"><span>${name}</span><span class="dp-tasks-count">${cards.length}</span></div>
+                ${cards.map(card => `
+                <label class="dp-task-item ${dpTickedTasks.has(card.id) ? 'is-done' : ''}" data-id="${esc(card.id)}">
+                    <input type="checkbox" class="dp-block-checkbox" ${dpTickedTasks.has(card.id) ? 'checked' : ''}>
+                    <span>${esc(card.text)}</span>
+                </label>`).join('') || `<p class="dp-tasks-empty">${empty}</p>`}
+            </div>`;
+        }).join('');
+        dpTasksList.scrollTop = scroll;
     }
 
-    // Render Daily Habits
-    function renderHabits() {
-        if (!dpHabitsList) return;
-        if (!Array.isArray(dayPlanner.habits)) dayPlanner.habits = [];
-
-        dpHabitsList.innerHTML = dayPlanner.habits.map(h => `
-            <div class="dp-habit-item ${h.done ? 'is-done' : ''}" data-id="${h.id}">
-                <label class="dp-habit-left">
-                    <input type="checkbox" class="dp-block-checkbox dp-habit-check" ${h.done ? 'checked' : ''}>
-                    <span class="dp-habit-title">${esc(h.text)}</span>
-                </label>
-                <button type="button" class="dp-habit-del-btn" title="Delete habit">
-                    <i class="bx bx-x"></i>
-                </button>
-            </div>
-        `).join('');
-
-        dpHabitsList.querySelectorAll('.dp-habit-item').forEach(el => {
-            const id = el.getAttribute('data-id');
-            const habit = dayPlanner.habits.find(h => h.id === id);
-            if (!habit) return;
-
-            const chk = el.querySelector('.dp-habit-check');
-            const delBtn = el.querySelector('.dp-habit-del-btn');
-
-            if (chk) {
-                chk.addEventListener('change', () => {
-                    habit.done = chk.checked;
-                    el.classList.toggle('is-done', habit.done);
-                    saveDayPlanner();
-                });
-            }
-
-            if (delBtn) {
-                delBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    dayPlanner.habits = dayPlanner.habits.filter(h => h.id !== id);
-                    saveDayPlanner();
-                    renderHabits();
-                });
-            }
-        });
-    }
-
-    // Add Habit Button
-    if (dpAddHabitBtn) {
-        dpAddHabitBtn.addEventListener('click', () => {
-            const text = prompt('Enter a new daily habit or morning routine:');
-            if (text && text.trim()) {
-                dayPlanner.habits.push({
-                    id: 'h_' + Date.now(),
-                    text: text.trim(),
-                    done: false
-                });
-                saveDayPlanner();
-                renderHabits();
-            }
+    if (dpTasksList) {
+        dpTasksList.addEventListener('change', (e) => {
+            const itemEl = e.target.closest('.dp-task-item');
+            if (!itemEl) return;
+            const id = itemEl.dataset.id;
+            itemEl.classList.toggle('is-done', e.target.checked);
+            clearTimeout(dpTickedTasks.get(id));
+            dpTickedTasks.delete(id);
+            if (!e.target.checked) return;
+            dpTickedTasks.set(id, setTimeout(() => {
+                dpTickedTasks.delete(id);
+                moveKanbanCard(id, 'done');
+            }, 800));
         });
     }
 
@@ -1773,55 +3507,76 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (!time || !task) return;
 
-            const newId = 'b_' + Date.now();
-            dayPlanner.blocks.push({
-                id: newId,
-                time,
+            requestBlockTime({
                 task,
-                done: false
+                time,
+                onSaved: () => {
+                    dpInputTask.value = '';
+                    dpInputTask.focus();
+                },
+                onUndo: () => {
+                    if (!dpInputTask.value) dpInputTask.value = task;
+                }
             });
-
-            saveDayPlanner();
-            renderTimeBlocks(newId);
-
-            if (dpInputTask) {
-                dpInputTask.value = '';
-                dpInputTask.focus();
-            }
-        });
-    }
-
-    // Daily Scratchpad
-    if (dpScratchpad) {
-        dpScratchpad.value = dayPlanner.scratchpad || '';
-        dpScratchpad.addEventListener('input', () => {
-            dayPlanner.scratchpad = dpScratchpad.value;
-            saveDayPlanner();
         });
     }
 
     // "Start Fresh Day" (Resets checks for today so you can build your day)
-    if (dpResetBtn) {
-        dpResetBtn.addEventListener('click', () => {
-            if (confirm('Start a fresh day? This will reset all your completed checkboxes for today.')) {
-                dayPlanner.blocks.forEach(b => b.done = false);
-                dayPlanner.big3.forEach(b => b.done = false);
-                dayPlanner.habits.forEach(h => h.done = false);
-                saveDayPlanner();
-                renderTimeBlocks();
-                renderBig3();
-                renderHabits();
-            }
+    // Clear day: removes every block from the viewed day, only after "Yes, clear"
+    if (dpClearDayBtn && dpClearModal) {
+        const yesBtn = document.getElementById('dp-clear-yes-btn');
+        const cancelBtn = document.getElementById('dp-clear-cancel-btn');
+        let dayToClear = null;
+
+        const closeClearModal = () => {
+            dayToClear = null;
+            dpClearModal.style.display = 'none';
+            dpClearDayBtn.focus();
+        };
+
+        dpClearDayBtn.addEventListener('click', () => {
+            const count = getViewBlocks().length;
+            if (!count) return;
+            dayToClear = dpViewDay;
+            document.getElementById('dp-clear-title').textContent = dayPlanner.weekOn ? 'Clear ' + DAY_NAMES[dpViewDay] + '?' : 'Clear your schedule?';
+            document.getElementById('dp-clear-text').textContent = 'This removes ' + (count === 1 ? 'its 1 block' : 'all ' + count + ' blocks')
+                + (dayPlanner.weekOn ? '. Your templates and other days stay the same.' : '. Your templates stay the same.');
+            dpClearModal.style.display = 'flex';
+            cancelBtn.focus();
+        });
+
+        yesBtn.addEventListener('click', () => {
+            if (dayToClear === null) return;
+            const day = dayToClear;
+            closeClearModal();
+            dpViewDay = day;
+            setViewBlocks([]);
+            saveDayPlanner();
+            showDay(day);
+        });
+        cancelBtn.addEventListener('click', closeClearModal);
+        dpClearModal.addEventListener('click', (e) => {
+            if (e.target === dpClearModal) closeClearModal();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && dayToClear !== null) closeClearModal();
         });
     }
 
+    window.setInterval(checkDayChange, 15000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDayChange(); });
+
     // Initialize Day Planner
+    const plannerBefore = JSON.stringify(dayPlanner);
+    dayPlanner.blocks = upgradeBlockTimes(dayPlanner.blocks);
+    dayPlanner.templates.forEach(tpl => { tpl.blocks = upgradeBlockTimes(tpl.blocks || []); });
+    setupWeek();
+    if (JSON.stringify(dayPlanner) !== plannerBefore) saveDayPlanner();
     updateDayPlannerHeader();
+    renderDayButtons();
     renderTemplateTabs();
     renderTimeBlocks();
     renderDraggables();
-    renderBig3();
-    renderHabits();
 
     /* =========================================================
        SMOOTH POINTER DRAG & DROP REORDERING ENGINE
@@ -2121,6 +3876,18 @@ document.addEventListener('DOMContentLoaded', () => {
         saveDayPlanner();
     }
 
+    // One-time: open items of the old Top 3 Priorities become To Do cards. The old list stays in storage.
+    if (!dayPlanner.big3Imported) {
+        const samples = ['Finish main website project milestone', 'Complete daily learning & code practice', '30-minute workout or outdoor walk'];
+        (Array.isArray(dayPlanner.big3) ? dayPlanner.big3 : []).forEach((item, i) => {
+            const text = String((item && item.text) || '').trim();
+            if (!text || item.done || samples.includes(text) || dayPlanner.kanban.some(c => c.text === text)) return;
+            dayPlanner.kanban.push({ id: 'k_big3_' + i, text, column: 'todo' });
+        });
+        dayPlanner.big3Imported = true;
+        saveDayPlanner();
+    }
+
     let kanbanDraggedId = null;
     let kanbanAddingTo = null;
     let kanbanEditingId = null;
@@ -2155,6 +3922,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderKanban() {
+        renderPlannerTasks();
         if (!kanbanEl) return;
 
         kanbanEl.innerHTML = KANBAN_COLUMNS.map((col, colIdx) => {
@@ -4664,6 +6432,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!ttSec || ttSec.style.display === 'none') return;
             const activeTag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
             if (activeTag === 'textarea' || (activeTag === 'input' && document.activeElement !== ttInput)) return;
+            // Never steal keystrokes from the dynamic island timer (setting a time uses the digit keys)
+            if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.dynamic-island, .island-dock')) return;
 
             if (e.key === 'Tab') {
                 e.preventDefault();
@@ -5157,7 +6927,83 @@ document.addEventListener('DOMContentLoaded', () => {
             return wrap.childElementCount ? wrap : null;
         };
 
+        // Day Planner card: open requests, soonest due first
+        const requestsListEl = document.getElementById('dp-requests-list');
+        const tickedRequests = new Map(); // client id -> timeout, a moment to undo a wrong tick
+
+        const tickRequest = (id, row, checked) => {
+            row.classList.toggle('is-done', checked);
+            clearTimeout(tickedRequests.get(id));
+            tickedRequests.delete(id);
+            if (!checked) return;
+            tickedRequests.set(id, setTimeout(() => {
+                tickedRequests.delete(id);
+                const client = clients.find(c => c.id === id);
+                if (!client) return;
+                client.requestDone = true;
+                saveClients();
+                renderClients();
+            }, 800));
+        };
+
+        const renderClientRequests = () => {
+            if (!requestsListEl) return;
+            const scroll = requestsListEl.scrollTop;
+            const open = clients
+                .filter(c => String(c.request || '').trim() && !c.requestDone && normalizeStatus(c.status) !== 'Past Client')
+                .sort((a, b) => String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999')));
+
+            requestsListEl.innerHTML = '';
+            open.forEach(client => {
+                const ticked = tickedRequests.has(client.id);
+                const row = document.createElement('div');
+                row.className = 'dp-task-item dp-request-item' + (ticked ? ' is-done' : '');
+
+                const check = document.createElement('input');
+                check.type = 'checkbox';
+                check.className = 'dp-block-checkbox';
+                check.checked = ticked;
+                check.setAttribute('aria-label', 'Mark the request from ' + client.name + ' as done');
+                check.addEventListener('change', () => tickRequest(client.id, row, check.checked));
+
+                const body = document.createElement('button');
+                body.type = 'button';
+                body.className = 'dp-request-open';
+                body.title = 'Open this client';
+                const text = document.createElement('span');
+                text.className = 'dp-request-text';
+                const name = document.createElement('strong');
+                name.textContent = client.name + ': ';
+                text.append(name, String(client.request).trim());
+                body.appendChild(text);
+
+                const due = formatDueDate(client.dueDate);
+                if (due) {
+                    const badge = document.createElement('span');
+                    badge.className = 'clm-due-badge' + (due.state ? ' ' + due.state : '');
+                    badge.innerHTML = '<i class="bx bx-calendar"></i>';
+                    badge.append('Due ' + due.text);
+                    body.appendChild(badge);
+                }
+
+                row.addEventListener('click', (event) => {
+                    if (event.target !== check) openClientModal(client.id);
+                });
+                row.append(check, body);
+                requestsListEl.appendChild(row);
+            });
+            if (!open.length) {
+                const empty = document.createElement('p');
+                empty.className = 'dp-tasks-empty';
+                empty.textContent = 'No open requests.';
+                requestsListEl.appendChild(empty);
+            }
+            requestsListEl.scrollTop = scroll;
+        };
+
         const renderClients = () => {
+            renderClientRequests();
+
             // Overview stats (always based on all clients, not the filtered view)
             const countStatus = (status) => clients.filter(c => c.status === status).length;
             if (clmTotalEl) clmTotalEl.textContent = String(clients.length);
@@ -5241,7 +7087,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (reqText || delivText) {
                     const detailsWrap = document.createElement('span');
                     detailsWrap.className = 'clm-details-line';
-                    const appendDetail = (label, val) => {
+                    const appendDetail = (label, val, isDone = false) => {
                         if (!val) return;
                         const row = document.createElement('span');
                         row.className = 'clm-detail-row';
@@ -5252,9 +7098,15 @@ document.addEventListener('DOMContentLoaded', () => {
                         txt.textContent = val;
                         row.appendChild(lbl);
                         row.appendChild(txt);
+                        if (isDone) {
+                            const done = document.createElement('span');
+                            done.className = 'clm-request-done';
+                            done.textContent = 'Done';
+                            row.appendChild(done);
+                        }
                         detailsWrap.appendChild(row);
                     };
-                    appendDetail('Request', reqText);
+                    appendDetail('Request', reqText, client.requestDone);
                     appendDetail('Deliverables', delivText);
                     main.appendChild(detailsWrap);
                 }
@@ -5402,7 +7254,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 client.phone = (clmEditPhone.value || '').trim();
                 client.status = normalizeStatus(clmEditStatus.value);
                 client.dueDate = clmEditDue ? (clmEditDue.value || '').trim() : '';
-                client.request = clmEditRequest ? (clmEditRequest.value || '').trim() : '';
+                const request = clmEditRequest ? (clmEditRequest.value || '').trim() : '';
+                if (request !== String(client.request || '').trim()) {
+                    // A new request is open again
+                    delete client.requestDone;
+                    clearTimeout(tickedRequests.get(client.id));
+                    tickedRequests.delete(client.id);
+                }
+                client.request = request;
                 client.deliverables = clmEditDeliv ? (clmEditDeliv.value || '').trim() : '';
                 client.notes = (clmEditNotes.value || '').trim();
                 client.updatedAt = new Date().toISOString();

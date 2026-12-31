@@ -83,6 +83,8 @@
     /* Collapsed sidebar width (icon only) */
     --header-height: 64px;
     /* Top bar height */
+    --island-half-width: 100px;
+    /* Space kept clear to the left of the timer island's centre so header titles never run into it */
     --content-max-width: 1400px;
     /* Content center constraint */
 
@@ -570,6 +572,13 @@ body.sidebar-collapsed .workspace-header::after {
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    min-width: 0;
+    /* Keep long page titles clear of the floating timer island */
+    max-width: calc(50% - var(--island-half-width) - 2rem);
+}
+
+.header-title-group {
+    min-width: 0;
 }
 
 .header-title-group h1 {
@@ -577,17 +586,14 @@ body.sidebar-collapsed .workspace-header::after {
     font-weight: 700;
     letter-spacing: -0.02em;
     color: var(--color-text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .header-title-group p {
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
-}
-
-.header-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
 }
 
 /* Search Box */
@@ -858,7 +864,20 @@ body.sidebar-collapsed .workspace-header::after {
     }
 }
 
+/* Mid-width windows: with the sidebar open there isn't room for the brand, the page title
+   and the timer island side by side, so the brand stays in the sidebar only. */
+@media (min-width: 769px) and (max-width: 1099px) {
+    body:not(.sidebar-collapsed) .sidebar-brand-wrapper {
+        display: none;
+    }
+}
+
 @media (max-width: 768px) {
+    :root {
+        /* Extra row at the top of the header for the dynamic island */
+        --header-height: 108px;
+    }
+
     body {
         flex-direction: column;
     }
@@ -902,6 +921,12 @@ body.sidebar-collapsed .workspace-header::after {
         display: none;
     }
 
+    /* The island takes the top row on phones, so the brand must not reserve space beside the title */
+    .sidebar-brand-wrapper,
+    body:not(.sidebar-collapsed) .sidebar-brand-wrapper {
+        display: none;
+    }
+
     .navigation-buttons ul,
     .nagivation-buttons ul {
         flex-direction: row;
@@ -930,7 +955,12 @@ body.sidebar-collapsed .workspace-header::after {
     }
 
     .workspace-header {
-        padding: 0 1rem;
+        /* Leave the top strip free for the floating dynamic island */
+        padding: 46px 1rem 0;
+    }
+
+    .header-left {
+        max-width: none;
     }
 
     .workspace-header::after {
@@ -963,22 +993,145 @@ body.sidebar-collapsed .workspace-header::after {
 }
 
 /* ==========================================================================
-   12. TIMER WIDGET
+   12. DYNAMIC ISLAND (floating timer pill at the top of the screen)
    ========================================================================== */
-.timer-widget {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    background-color: var(--color-bg-subtle);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    padding: 0.4rem 0.85rem;
-    transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+.dynamic-island,
+.island-dock,
+.island-pill {
+    --island-bg: #0b0b0d;
+    --island-text: #f5f5f7;
+    --island-muted: #98989d;
+    --island-hover-bg: rgba(255, 255, 255, 0.14);
+    --island-idle-dot: #48484a;
+    --island-running: #30d158;
+    --island-paused: #ffd60a;
+    --island-alert: #ff453a;
+    --island-ease: cubic-bezier(0.32, 0.72, 0, 1);
+    --island-morph: 420ms var(--island-ease);
 }
 
-.timer-widget:hover {
-    border-color: var(--color-border-hover);
-    box-shadow: var(--shadow-sm);
+.dynamic-island {
+    position: fixed;
+    top: 8px;
+    left: var(--island-x, 50%);
+    /* Anchor the pill's left edge (152px compact width) so the timer digits never move:
+       expanding simply grows the pill to the right and reveals the controls in place. */
+    transform: translateX(-76px);
+    z-index: 110;
+    display: flex;
+    align-items: center;
+    /* Explicit widths so the pill can smoothly morph into the large menu view (see .is-expanded) */
+    width: 152px;
+    height: 38px;
+    padding: 0 16px;
+    /* A small fixed radius still renders as a full pill at 38px/54px tall (clamped to half
+       the height), and unlike 9999px it doesn't stay huge for most of the morph, which used
+       to clip the top row (title, first menu line) while the island was growing. */
+    border-radius: 48px;
+    background-color: var(--island-bg);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25);
+    color: var(--island-text);
+    white-space: nowrap;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+    transition: height var(--island-morph), width var(--island-morph), padding var(--island-morph),
+        transform var(--island-morph), border-radius var(--island-morph),
+        box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+/* Expanded: hovered, focused, tapped, or while the timer is active */
+.dynamic-island:focus-within,
+.dynamic-island.is-pinned,
+.dynamic-island.is-active {
+    width: 289px;
+    height: 54px;
+    padding: 0 12px 0 16px;
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.55), 0 3px 8px rgba(0, 0, 0, 0.3);
+}
+
+@media (hover: hover) {
+    .dynamic-island:hover {
+        width: 289px;
+        height: 54px;
+        padding: 0 12px 0 16px;
+        border-color: rgba(255, 255, 255, 0.12);
+        box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.55), 0 3px 8px rgba(0, 0, 0, 0.3);
+    }
+}
+
+/* Live status glow */
+.dynamic-island.is-active[data-state="running"] {
+    border-color: rgba(48, 209, 88, 0.35);
+}
+
+.dynamic-island.is-active[data-state="paused"] {
+    border-color: rgba(255, 214, 10, 0.3);
+}
+
+.dynamic-island.is-active[data-state="alarm"] {
+    border-color: rgba(255, 69, 58, 0.6);
+    box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.55), 0 0 0 4px rgba(255, 69, 58, 0.16),
+        0 0 26px rgba(255, 69, 58, 0.35);
+}
+
+/* Status dot: gray idle, green running, amber paused, red alarm */
+.island-indicator {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--island-idle-dot);
+    transition: background-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.dynamic-island[data-state="running"] .island-indicator {
+    background-color: var(--island-running);
+    animation: island-breathe 1.8s ease-in-out infinite;
+}
+
+.dynamic-island[data-state="paused"] .island-indicator {
+    background-color: var(--island-paused);
+    box-shadow: 0 0 0 3px rgba(255, 214, 10, 0.2);
+}
+
+.dynamic-island[data-state="alarm"] .island-indicator {
+    background-color: var(--island-alert);
+    box-shadow: 0 0 0 3px rgba(255, 69, 58, 0.28);
+    animation: island-flash 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes island-breathe {
+    0%,
+    100% {
+        box-shadow: 0 0 0 2px rgba(48, 209, 88, 0.24);
+    }
+
+    50% {
+        box-shadow: 0 0 0 5px rgba(48, 209, 88, 0.06);
+    }
+}
+
+@keyframes island-flash {
+    from {
+        opacity: 1;
+    }
+
+    to {
+        opacity: 0.35;
+    }
+}
+
+/* ---- Timer inside the island ---- */
+.dynamic-island .timer-widget {
+    display: flex;
+    align-items: center;
+    margin-left: 8px;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
 }
 
 .timer-display-group {
@@ -986,21 +1139,26 @@ body.sidebar-collapsed .workspace-header::after {
     align-items: center;
 }
 
-.timer-display {
+.dynamic-island .timer-display {
     position: relative;
     display: inline-flex;
     align-items: center;
     font-family: var(--font-mono);
     font-size: var(--font-size-lg);
     font-weight: 500;
-    color: var(--color-text-main);
+    color: var(--island-text);
     letter-spacing: 0.05em;
     line-height: 1;
-    min-width: 100px;
+    width: 102px;
+    min-width: 102px;
+    flex: none;
+    justify-content: center;
     text-align: center;
     cursor: text;
     border-radius: var(--radius-sm);
     padding: 0.2rem 0.15rem;
+    transition: color var(--transition-fast), width var(--island-morph), font-size var(--island-morph);
+    -webkit-tap-highlight-color: transparent;
 }
 
 .timer-part {
@@ -1030,13 +1188,17 @@ body.sidebar-collapsed .workspace-header::after {
     pointer-events: none;
 }
 
+.dynamic-island .timer-caret {
+    background-color: var(--island-text);
+}
+
 .timer-display.is-editing .timer-caret {
     display: block;
 }
 
-.timer-display:focus {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 3px;
+.dynamic-island .timer-display:focus {
+    outline: 2px solid rgba(255, 255, 255, 0.72);
+    outline-offset: 2px;
 }
 
 @keyframes timer-caret-blink {
@@ -1045,12 +1207,17 @@ body.sidebar-collapsed .workspace-header::after {
     }
 }
 
-.timer-display.timer-running {
-    color: var(--color-primary);
+/* Power button while running is green; paused time turns amber */
+.dynamic-island[data-state="paused"] .timer-display {
+    color: var(--island-paused);
 }
 
-.timer-display.timer-alarm-fire {
-    color: var(--color-accent-rose);
+.dynamic-island[data-state="paused"] .timer-display:focus {
+    color: var(--island-text);
+}
+
+.dynamic-island .timer-display.timer-alarm-fire {
+    color: var(--island-alert);
     animation: timer-pulse 0.6s ease-in-out infinite alternate;
 }
 
@@ -1064,34 +1231,1677 @@ body.sidebar-collapsed .workspace-header::after {
     }
 }
 
-.timer-actions {
+/* Controls slide out of the pill when it expands */
+.dynamic-island .timer-actions {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: 2px;
+    max-width: 0;
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 1px solid transparent;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transition: max-width var(--island-morph), margin-left var(--island-morph),
+        padding-left var(--island-morph), border-color var(--transition-fast), opacity 140ms ease;
 }
 
-.timer-btn {
+.dynamic-island:focus-within .timer-actions,
+.dynamic-island.is-pinned .timer-actions,
+.dynamic-island.is-active .timer-actions {
+    max-width: 114px;
+    margin-left: 6px;
+    padding-left: 8px;
+    border-left-color: rgba(255, 255, 255, 0.16);
+    opacity: 1;
+    pointer-events: auto;
+}
+
+@media (hover: hover) {
+    .dynamic-island:hover .timer-actions {
+        max-width: 114px;
+        margin-left: 6px;
+        padding-left: 8px;
+        border-left-color: rgba(255, 255, 255, 0.16);
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
+.dynamic-island .timer-btn {
+    flex: none;
     width: 30px;
     height: 30px;
-    border-radius: var(--radius-md);
+    border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 1.05rem;
-    color: var(--color-text-muted);
+    color: var(--island-muted);
     background: transparent;
     border: none;
     cursor: pointer;
-    transition: all var(--transition-fast);
+    transition: background-color var(--transition-fast), color var(--transition-fast),
+        transform var(--transition-fast), width var(--island-morph), height var(--island-morph),
+        font-size var(--island-morph);
 }
 
-.timer-btn:hover {
-    background-color: var(--color-bg-surface-hover);
-    color: var(--color-primary);
+.dynamic-island .timer-btn:hover {
+    background-color: var(--island-hover-bg);
+    color: #ffffff;
 }
 
-.timer-btn-alarm.alarm-active {
-    color: var(--color-accent-rose);
+.dynamic-island .timer-btn:active {
+    transform: scale(0.92);
+}
+
+.dynamic-island .timer-btn:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.8);
+    outline-offset: 1px;
+}
+
+.dynamic-island .timer-btn-alarm:hover,
+.dynamic-island .timer-btn-alarm.alarm-active {
+    color: #ffffff;
+}
+
+/* Very narrow phones: tighten the pill so the expanded controls still fit on screen */
+@media (max-width: 380px) {
+    .dynamic-island {
+        transform: translateX(-72px);
+        width: 143px;
+    }
+
+    .dynamic-island .timer-display {
+        width: 94px;
+        min-width: 94px;
+        font-size: var(--font-size-base);
+    }
+
+    .dynamic-island .timer-widget {
+        margin-left: 7px;
+    }
+
+    .dynamic-island .timer-btn {
+        width: 26px;
+        height: 26px;
+        font-size: 1rem;
+    }
+
+    .dynamic-island .timer-actions {
+        gap: 1px;
+    }
+
+    .dynamic-island:focus-within,
+    .dynamic-island.is-pinned,
+    .dynamic-island.is-active {
+        width: 258px;
+    }
+
+    .dynamic-island:focus-within .timer-actions,
+    .dynamic-island.is-pinned .timer-actions,
+    .dynamic-island.is-active .timer-actions {
+        max-width: 100px;
+        margin-left: 4px;
+        padding-left: 6px;
+    }
+}
+
+@media (max-width: 380px) and (hover: hover) {
+    .dynamic-island:hover {
+        width: 258px;
+    }
+
+    .dynamic-island:hover .timer-actions {
+        max-width: 100px;
+        margin-left: 4px;
+        padding-left: 6px;
+    }
+
+    .dynamic-island:hover .island-rail {
+        width: 26px;
+        margin-left: 2px;
+    }
+}
+
+/* ---- Menu lines (three horizontal lines on the right side of the pill) ----
+   Each line is its own button. While the pill is closed, the first three sit together as one
+   menu icon; the other two only appear when the menu is open. */
+.dynamic-island [hidden] {
+    display: none !important;
+}
+
+.island-title,
+.island-modes,
+.island-confirm,
+.island-rounds,
+.island-panel {
+    display: none;
+}
+
+.island-rail {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    width: 0;
+    height: 30px;
+    margin-left: 0;
+    padding: 9px 0;
+    border-radius: 50%;
+    color: var(--island-muted);
+    cursor: pointer;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transition: width var(--island-morph), margin-left var(--island-morph), opacity 140ms ease,
+        padding var(--island-morph), background-color var(--transition-fast),
+        color var(--transition-fast);
+}
+
+.island-tab {
+    /* How far down its own button the line sits: 0 for the first line, 1 for the last. This
+       spaces the lines evenly from the very top to the very bottom. */
+    --line-at: 0;
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    transition: flex-grow var(--island-drop), opacity 200ms ease;
+}
+
+.island-tab:nth-child(2) {
+    --line-at: 0.5;
+}
+
+.island-tab:nth-child(3) {
+    --line-at: 1;
+}
+
+.island-tab.is-extra {
+    flex-grow: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.island-tab:focus {
+    outline: none;
+}
+
+.island-menu-line {
+    --line-h: 1.8px;
+    position: absolute;
+    top: calc((100% - var(--line-h)) * var(--line-at));
+    left: 50%;
+    transform: translateX(-50%);
+    width: 14px;
+    height: var(--line-h);
+    border-radius: 3px;
+    background-color: currentColor;
+    transition: top var(--island-drop), width 260ms var(--island-ease), height 260ms var(--island-ease),
+        background-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+/* The menu lines appear together with the timer controls */
+.dynamic-island:focus-within .island-rail,
+.dynamic-island.is-pinned .island-rail,
+.dynamic-island.is-active .island-rail {
+    width: 30px;
+    margin-left: 2px;
+    opacity: 1;
+    pointer-events: auto;
+}
+
+@media (hover: hover) {
+    .dynamic-island:hover .island-rail {
+        width: 30px;
+        margin-left: 2px;
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
+.dynamic-island .island-rail:hover,
+.dynamic-island .island-rail:has(:focus-visible) {
+    background-color: var(--island-hover-bg);
+    color: #ffffff;
+}
+
+/* How many notifications are unseen: on the pill's lower right, or on the second line when open */
+.island-count,
+.dynamic-island.is-expanded.has-unread .island-tab[data-panel="notifications"]::before {
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border-radius: 7px;
+    background-color: #e5e5ea;
+    color: #0b0b0d;
+    font-family: var(--font-main);
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 14px;
+    text-align: center;
+    pointer-events: none;
+}
+
+.island-count {
+    display: none;
+    position: absolute;
+    right: 8px;
+    bottom: 4px;
+}
+
+.dynamic-island.has-unread:not(.is-expanded):not([data-view="notifications"]) .island-count {
+    display: block;
+}
+
+/* Room for the number next to the time. The pill grows to the right, so the digits stay put. */
+.dynamic-island.has-unread:not([data-view="notifications"]):not(:hover):not(:focus-within):not(.is-pinned):not(.is-active) {
+    width: 168px;
+    padding-right: 32px;
+}
+
+.dynamic-island.is-expanded.has-unread .island-tab[data-panel="notifications"]::before {
+    content: attr(data-count);
+    position: absolute;
+    top: calc(var(--line-at) * 100% - 7px);
+    right: calc(50% + 9px);
+}
+
+/* ---- Closed island showing something other than the timer ---- */
+.island-glance {
+    display: none;
+    flex: 1 1 0;
+    align-items: center;
+    align-self: stretch;
+    min-width: 0;
+    margin-left: 10px;
+}
+
+.dynamic-island:not(.is-expanded):not([data-view="timer"]) .island-glance {
+    display: flex;
+}
+
+.dynamic-island:not(.is-expanded):not([data-view="timer"]) .timer-widget {
+    display: none;
+}
+
+.dynamic-island:not(.is-expanded) .island-glance,
+.dynamic-island:not(.is-expanded) .timer-widget {
+    transition: opacity 160ms ease;
+}
+
+.dynamic-island.is-swapping:not(.is-expanded) .island-glance,
+.dynamic-island.is-swapping:not(.is-expanded) .timer-widget {
+    opacity: 0;
+}
+
+.dynamic-island.is-narrowing .island-glance {
+    animation: island-panel-in 220ms ease 60ms both;
+}
+
+.island-glance-main {
+    flex: 1 1 0;
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    gap: 8px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--island-text);
+    font-family: var(--font-main);
+    text-align: left;
+    cursor: pointer;
+}
+
+.island-glance-main:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.8);
+    outline-offset: -6px;
+    border-radius: 16px;
+}
+
+.island-glance-icon {
+    flex: none;
+    display: flex;
+    font-size: 1.05rem;
+    color: #d1d1d6;
+}
+
+.island-glance-icon img {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    object-fit: cover;
+}
+
+/* The short and the full text share one spot and fade into each other */
+.island-glance-text {
+    flex: 1 1 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    min-width: 0;
+}
+
+.island-glance-short,
+.island-glance-full {
+    grid-area: 1 / 1;
+    min-width: 0;
+    transition: opacity 160ms ease;
+}
+
+.island-glance-full {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    opacity: 0;
+}
+
+.island-glance-short,
+.island-glance-title,
+.island-glance-note {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.island-glance-note {
+    font-size: 0.7rem;
+    font-weight: 400;
+    color: var(--island-muted);
+}
+
+.island-glance.is-done .island-glance-short,
+.island-glance.is-done .island-glance-title {
+    text-decoration: line-through;
+    opacity: 0.6;
+}
+
+.island-glance > .island-tick {
+    display: none;
+    margin: 0 6px 0 -4px;
+}
+
+.dynamic-island:is(:focus-within, .is-pinned, .is-active) .island-glance-short {
+    opacity: 0;
+}
+
+.dynamic-island:is(:focus-within, .is-pinned, .is-active) .island-glance-full {
+    opacity: 1;
+}
+
+.dynamic-island:is(:focus-within, .is-pinned, .is-active) .island-glance > .island-tick {
+    display: block;
+}
+
+@media (hover: hover) {
+    .dynamic-island:hover .island-glance-short {
+        opacity: 0;
+    }
+
+    .dynamic-island:hover .island-glance-full {
+        opacity: 1;
+    }
+
+    .dynamic-island:hover .island-glance > .island-tick {
+        display: block;
+    }
+}
+
+/* A new notification: one short shake. Uses "translate" so it adds to the pill's own position. */
+.dynamic-island.is-shaking {
+    animation: island-shake 520ms ease-in-out 120ms;
+}
+
+@keyframes island-shake {
+    0%,
+    100% {
+        translate: 0;
+    }
+
+    15%,
+    55% {
+        translate: -5px;
+    }
+
+    35%,
+    75% {
+        translate: 5px;
+    }
+
+    90% {
+        translate: -2px;
+    }
+}
+
+/* ---- Menu open: one size for every panel ----
+   is-wide: slid out to the sides. is-expanded: dropped down, showing the selected panel.
+   is-closing: sliding back up. is-narrowing: sliding back in. */
+.dynamic-island {
+    --island-drop: 260ms var(--island-ease);
+    --island-open-width: min(460px, calc(100vw - 16px));
+    --island-open-height: 200px;
+}
+
+.dynamic-island.is-wide,
+.dynamic-island.is-narrowing {
+    transition: width 240ms cubic-bezier(0.4, 0, 0.2, 1), transform 240ms cubic-bezier(0.4, 0, 0.2, 1),
+        height var(--island-drop), padding var(--island-drop), border-radius var(--island-drop),
+        box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.dynamic-island.is-wide {
+    width: var(--island-open-width);
+    transform: translateX(calc(-50% + var(--island-open-shift, 0px)));
+}
+
+/* Keeps both sides moving evenly when it shrinks all the way back to the small pill */
+.dynamic-island.is-narrowing:not(:hover):not(:focus-within):not(.is-active) {
+    transform: translateX(-50%);
+}
+
+.dynamic-island.is-narrowing.has-unread:not([data-view="notifications"]):not(:hover):not(:focus-within):not(.is-active) {
+    transform: translateX(calc(-50% + 8px));
+}
+
+.dynamic-island.is-wide .island-rail {
+    margin-left: auto;
+}
+
+.dynamic-island.is-expanded {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    /* minmax(0, 1fr) keeps the rows inside the pill while its height animates */
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+        "dot title menu"
+        "panel panel menu";
+    align-items: center;
+    column-gap: 6px;
+    row-gap: 4px;
+    height: var(--island-open-height);
+    max-height: calc(100vh - 16px);
+    padding: 16px 8px 12px 18px;
+    border-radius: 36px;
+    background-image: radial-gradient(120% 150% at 50% 0%, #1d1d22 0%, #0b0b0d 62%);
+    box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.65), 0 10px 24px -6px rgba(0, 0, 0, 0.4);
+}
+
+.dynamic-island.is-expanded.is-closing {
+    height: 54px;
+    padding: 12px 8px 12px 18px;
+    pointer-events: none;
+}
+
+/* What's inside fades in once the island has dropped, and out before it slides up */
+.dynamic-island.is-expanded .island-title,
+.dynamic-island.is-expanded .timer-widget,
+.dynamic-island.is-narrowing .timer-widget {
+    animation: island-panel-in 220ms ease 60ms both;
+}
+
+.dynamic-island.is-closing .island-title,
+.dynamic-island.is-closing .timer-widget,
+.dynamic-island.is-closing .island-panel {
+    animation: island-panel-out 100ms ease both !important;
+}
+
+/* The digits fade between their two sizes instead of visibly growing and shrinking */
+.dynamic-island.is-expanded .timer-display,
+.dynamic-island.is-narrowing .timer-display {
+    transition: color var(--transition-fast);
+}
+
+@keyframes island-panel-out {
+    to {
+        opacity: 0;
+    }
+}
+
+.dynamic-island.is-expanded .island-indicator {
+    grid-area: dot;
+}
+
+.dynamic-island.is-expanded .island-title {
+    grid-area: title;
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    line-height: 1;
+    text-transform: uppercase;
+    color: var(--island-muted);
+}
+
+/* The lines reach from the top row to the bottom of the island. The selected one is
+   longer, thicker and white; the others stay thin and muted. */
+.dynamic-island.is-expanded .island-rail {
+    grid-area: menu;
+    align-self: stretch;
+    justify-self: end;
+    width: 36px;
+    height: auto;
+    min-height: 0;
+    margin-left: 0;
+    padding: 3px 0 0;
+    border-radius: 12px;
+    transition: padding var(--island-drop);
+    opacity: 1;
+    overflow: visible;
+    background-color: transparent;
+    pointer-events: auto;
+}
+
+.dynamic-island.is-expanded.is-closing .island-rail {
+    padding: 9px 0;
+}
+
+.dynamic-island.is-expanded:not(.is-closing) .island-tab {
+    flex-grow: 1;
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.dynamic-island.is-expanded:not(.is-closing) .island-tab.island-tab {
+    --line-at: var(--open-at, 0);
+}
+
+.dynamic-island.is-expanded:not(.is-closing) .island-tab.is-out {
+    display: none;
+}
+
+.island-tab:nth-child(4) {
+    --line-at: 0.75;
+}
+
+.island-tab:nth-child(5) {
+    --line-at: 1;
+}
+
+.dynamic-island.is-expanded .island-menu-line {
+    --line-h: 1.5px;
+    background-color: #86868b;
+}
+
+.dynamic-island.is-expanded .island-tab:hover .island-menu-line,
+.dynamic-island.is-expanded .island-tab:focus-visible .island-menu-line {
+    background-color: #ffffff;
+}
+
+.dynamic-island.is-expanded .island-tab.is-selected .island-menu-line {
+    --line-h: 3px;
+    width: 22px;
+    background-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.16), 0 0 10px rgba(255, 255, 255, 0.25);
+}
+
+.dynamic-island.is-expanded .island-tab:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.6);
+    outline-offset: -1px;
+    border-radius: 10px;
+}
+
+/* ---- First line: timer ---- */
+.dynamic-island.is-expanded .timer-widget {
+    grid-area: panel;
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    align-content: center;
+    align-items: center;
+    align-self: stretch;
+    gap: 12px;
+    width: 100%;
+    min-height: 0;
+    margin-left: 0;
+}
+
+.dynamic-island.is-expanded:not([data-panel="timer"]) .timer-widget {
+    display: none;
+}
+
+.dynamic-island:not([data-mode="timer"]) .timer-display,
+.dynamic-island:not([data-mode="timer"]) .timer-display span {
+    cursor: default;
+}
+
+/* The timer itself is bigger inside the open menu with the buttons beside it */
+.dynamic-island.is-expanded .timer-display {
+    width: 221px;
+    min-width: 221px;
+    font-size: 40px;
+    letter-spacing: 0.04em;
+    padding: 0.16rem 0;
+}
+
+.dynamic-island.is-expanded .timer-caret {
+    top: 12%;
+    height: 76%;
+}
+
+.dynamic-island.is-expanded .timer-actions {
+    max-width: none;
+    margin-left: 0;
+    padding-left: 0;
+    border-left-color: transparent;
+    gap: 8px;
+    opacity: 1;
+    overflow: visible;
+    pointer-events: auto;
+}
+
+.dynamic-island.is-expanded .timer-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 1.4rem;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.dynamic-island.is-expanded .timer-btn:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.dynamic-island.is-expanded .timer-btn:active {
+    transform: scale(0.94);
+}
+
+.dynamic-island.is-expanded .island-modes,
+.dynamic-island.is-expanded .island-confirm {
+    display: flex;
+    align-items: center;
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 30px;
+}
+
+.dynamic-island.is-expanded .island-modes {
+    padding: 2px;
+    border-radius: 15px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.island-mode {
+    flex: 1 1 auto;
+    height: 26px;
+    padding: 0 6px;
+    border: none;
+    border-radius: 13px;
+    background: transparent;
+    color: var(--island-muted);
+    font: 600 0.72rem/1 var(--font-main);
+    cursor: pointer;
+    transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.island-mode:hover {
+    color: #ffffff;
+}
+
+.island-mode[aria-pressed="true"] {
+    background-color: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+}
+
+.island-confirm {
+    gap: 6px;
+    font-size: 0.75rem;
+}
+
+.island-confirm > span {
+    flex: 1;
+    min-width: 0;
+}
+
+.island-pill-btn {
+    flex: none;
+    height: 28px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    font: 600 0.72rem/1 var(--font-main);
+    cursor: pointer;
+}
+
+.island-pill-btn:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.island-pill-btn.is-danger {
+    background-color: #c9281e;
+}
+
+.island-pill-btn.is-danger:hover {
+    background-color: #dc3328;
+}
+
+.dynamic-island.is-expanded[data-mode="pomodoro"] .island-rounds {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 8px;
+    padding-left: 4px;
+}
+
+.island-rounds span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px #6e6e73;
+}
+
+.island-rounds .is-current {
+    box-shadow: inset 0 0 0 1.5px #ffffff;
+}
+
+.island-rounds .is-done {
+    background-color: #ffffff;
+    box-shadow: none;
+}
+
+/* ---- Notifications, today, clipboard and settings ---- */
+.dynamic-island.is-expanded[data-panel="notifications"] .island-notifs,
+.dynamic-island.is-expanded[data-panel="today"] .island-today,
+.dynamic-island.is-expanded[data-panel="clipboard"] .island-shelf,
+.dynamic-island.is-expanded[data-panel="settings"] .island-settings {
+    grid-area: panel;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin-top: 8px;
+    white-space: normal;
+    animation: island-panel-in 220ms ease both;
+}
+
+@keyframes island-panel-in {
+    from {
+        opacity: 0;
+    }
+}
+
+.island-notif-list,
+.island-today-list,
+.island-shelf-list,
+.island-settings-group {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #48484a transparent;
+}
+
+.island-notif-list,
+.island-today-list,
+.island-shelf-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.island-notif-list li {
+    display: flex;
+    align-items: center;
+    border-radius: 12px;
+}
+
+.island-notif-list li:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.island-notif {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 4px 8px 6px;
+    border: none;
+    background: transparent;
+    color: var(--island-text);
+    font-family: var(--font-main);
+    text-align: left;
+    cursor: pointer;
+}
+
+.island-notif > i {
+    flex: none;
+    font-size: 1.15rem;
+    color: var(--island-muted);
+}
+
+.island-notif-list .is-unread .island-notif > i {
+    color: #ffffff;
+}
+
+.island-notif > span {
+    min-width: 0;
+}
+
+.island-notif-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.island-notif-note {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.7rem;
+    line-height: 1.3;
+    color: var(--island-muted);
+}
+
+.island-notif-x {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--island-muted);
+    font-size: 1.05rem;
+    cursor: pointer;
+}
+
+.island-notif-x:hover {
+    background-color: var(--island-hover-bg);
+    color: #ffffff;
+}
+
+.island-empty {
+    margin: auto;
+    font-size: 0.8rem;
+    color: var(--island-muted);
+}
+
+.island-notif-list:has(+ .island-empty:not([hidden])) {
+    display: none;
+}
+
+.island-clear-btn {
+    align-self: flex-start;
+    margin-top: 8px;
+}
+
+/* Today */
+.island-today-list li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    padding: 2px 10px 2px 4px;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    transition: opacity 250ms ease;
+}
+
+.island-today-list .is-now {
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.island-today-list .is-done {
+    opacity: 0.5;
+}
+
+.island-today-list .is-done .island-today-task {
+    text-decoration: line-through;
+}
+
+.island-today-list .is-leaving {
+    opacity: 0;
+}
+
+.island-today-time {
+    flex: none;
+    width: 62px;
+    color: var(--island-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.is-now .island-today-time {
+    color: var(--island-text);
+}
+
+.island-today-task {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* A 16px circle inside a 26px clickable area */
+.island-tick {
+    appearance: none;
+    flex: none;
+    position: relative;
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    cursor: pointer;
+}
+
+.island-tick::before {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border: 1.5px solid #8e8e93;
+    border-radius: 50%;
+}
+
+.island-tick:hover::before {
+    border-color: #ffffff;
+}
+
+.island-tick:checked::before {
+    border-color: #ffffff;
+    background-color: #ffffff;
+}
+
+.island-tick:checked::after {
+    content: "";
+    position: absolute;
+    top: 9px;
+    left: 11px;
+    width: 4px;
+    height: 7px;
+    border: solid #0b0b0d;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg) translate(-0.5px, -0.5px);
+}
+
+/* Clipboard shelf */
+.island-shelf-list li {
+    display: flex;
+    align-items: center;
+    border-radius: 10px;
+}
+
+.island-shelf-list li:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.island-shelf-item {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 34px;
+    padding: 2px 4px 2px 6px;
+    border: none;
+    background: transparent;
+    color: var(--island-text);
+    font-family: var(--font-main);
+    font-size: 0.8rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.island-shelf-icon {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    font-size: 1.05rem;
+    color: var(--island-muted);
+}
+
+.island-shelf-icon img {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    object-fit: cover;
+}
+
+.island-shelf-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.island-shelf-pin[aria-pressed="true"] {
+    color: #ffffff;
+}
+
+.island-shelf-pin[aria-pressed="false"] {
+    opacity: 0.55;
+}
+
+.island-shelf-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+    min-width: 0;
+}
+
+.island-shelf-status {
+    min-width: 0;
+    font-size: 0.7rem;
+    line-height: 1.3;
+    color: var(--island-muted);
+}
+
+/* Settings: icons on top, one group of settings below */
+.island-settings {
+    color-scheme: dark;
+}
+
+.island-settings-tabs {
+    flex: none;
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.island-settings-tabs button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 30px;
+    border: none;
+    border-radius: 15px;
+    background: transparent;
+    color: var(--island-muted);
+    font-size: 1.15rem;
+    cursor: pointer;
+    transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.island-settings-tabs button:hover {
+    color: #ffffff;
+}
+
+.island-settings-tabs button[aria-pressed="true"] {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+}
+
+.island-settings-group {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: start;
+    column-gap: 20px;
+    padding-right: 4px;
+}
+
+.island-settings label {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 34px;
+    font-size: 0.8rem;
+    color: var(--island-text);
+}
+
+.island-settings input[type="number"],
+.island-settings select {
+    height: 28px;
+    padding: 0 6px;
+    border: none;
+    border-radius: 8px;
+    background-color: #2c2c2e;
+    color: #ffffff;
+    font: 500 0.8rem/1 var(--font-main);
+}
+
+.island-settings input[type="number"] {
+    width: 56px;
+    text-align: center;
+}
+
+.island-settings input[type="range"] {
+    width: 104px;
+    accent-color: #ffffff;
+}
+
+.island-switch {
+    appearance: none;
+    flex: none;
+    position: relative;
+    width: 36px;
+    height: 22px;
+    margin: 0;
+    border-radius: 11px;
+    background-color: #48484a;
+    cursor: pointer;
+    transition: background-color var(--transition-fast);
+}
+
+.island-switch::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background-color: #ffffff;
+    transition: transform 200ms var(--island-ease);
+}
+
+.island-switch:checked {
+    background-color: #ffffff;
+}
+
+.island-switch:checked::before {
+    background-color: #0b0b0d;
+    transform: translateX(14px);
+}
+
+.island-hint {
+    flex: none;
+    margin: 2px 0 4px;
+    font-size: 0.7rem;
+    line-height: 1.4;
+    grid-column: 1 / -1;
+    color: #d1d1d6;
+}
+
+.island-mode:focus-visible,
+.island-pill-btn:focus-visible,
+.island-notif:focus-visible,
+.island-notif-x:focus-visible,
+.island-shelf-item:focus-visible,
+.island-settings :focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.8);
+    outline-offset: -2px;
+    border-radius: 12px;
+}
+
+/* Very narrow phones: scale the open menu down so it still fits */
+@media (max-width: 380px) {
+    .dynamic-island.has-unread:not([data-view="notifications"]):not(:hover):not(:focus-within):not(.is-pinned):not(.is-active) {
+        width: 159px;
+    }
+
+    .dynamic-island .island-rail {
+        height: 26px;
+        padding: 7px 0;
+    }
+
+    .dynamic-island .island-menu-line {
+        width: 13px;
+    }
+
+    .dynamic-island:focus-within .island-rail,
+    .dynamic-island.is-pinned .island-rail,
+    .dynamic-island.is-active .island-rail {
+        width: 26px;
+        margin-left: 2px;
+    }
+
+    .dynamic-island.is-expanded .timer-display {
+        width: 200px;
+        min-width: 200px;
+        font-size: 36px;
+    }
+
+    .dynamic-island.is-expanded .island-rail {
+        width: 34px;
+        height: auto;
+        margin-left: 0;
+        padding: 3px 0 0;
+    }
+
+    .dynamic-island.is-expanded .timer-actions {
+        max-width: none;
+        margin-left: 0;
+        padding-left: 0;
+        gap: 12px;
+    }
+}
+
+/* Phones: the time and buttons don't fit side by side, so they stack */
+@media (max-width: 475px) {
+    .dynamic-island {
+        --island-open-height: 224px;
+    }
+
+    .dynamic-island.is-expanded .timer-widget {
+        grid-template-columns: 1fr;
+        justify-items: center;
+        gap: 10px;
+    }
+
+    .dynamic-island.is-expanded .timer-actions {
+        gap: 14px;
+    }
+
+    .island-settings-group {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* Narrow phones: the open controls don't fit to the right of a left-anchored pill,
+   so below this width the open pill grows evenly around the centre instead. */
+@media (max-width: 460px) {
+    .dynamic-island:focus-within,
+    .dynamic-island.is-pinned,
+    .dynamic-island.is-active,
+    .dynamic-island.is-expanded {
+        transform: translateX(-50%);
+    }
+}
+
+@media (max-width: 460px) and (hover: hover) {
+    .dynamic-island:hover {
+        transform: translateX(-50%);
+    }
+}
+
+/* ---- Lines pulled out of the island (computers only) ----
+   The island can be dragged sideways; its lines can be dragged into the top bar beside it. */
+.dynamic-island.is-placed {
+    transition: height var(--island-morph), width var(--island-morph), padding var(--island-morph),
+        transform var(--island-morph), border-radius var(--island-morph), left 260ms var(--island-ease),
+        box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.dynamic-island.is-placed:is(.is-wide, .is-narrowing) {
+    transition: width 240ms cubic-bezier(0.4, 0, 0.2, 1), transform 240ms cubic-bezier(0.4, 0, 0.2, 1),
+        height var(--island-drop), padding var(--island-drop), border-radius var(--island-drop),
+        left 260ms var(--island-ease), box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.dynamic-island.is-placed.is-dragging {
+    transition: height var(--island-morph), width var(--island-morph), padding var(--island-morph);
+}
+
+@media (min-width: 769px) {
+    .dynamic-island:not(.island-card) {
+        touch-action: none;
+    }
+
+    .dynamic-island:not(.is-wide):is(:focus-within, .is-pinned, .is-active) {
+        transform: translateX(calc(-76px + var(--island-hover-shift, 0px)));
+    }
+}
+
+@media (min-width: 769px) and (hover: hover) {
+    .dynamic-island:not(.is-wide):hover {
+        transform: translateX(calc(-76px + var(--island-hover-shift, 0px)));
+    }
+}
+
+body.is-island-dragging,
+body.is-island-dragging * {
+    cursor: grabbing !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+}
+
+.dynamic-island.is-drop-target {
+    border-color: rgba(255, 255, 255, 0.7);
+    box-shadow: 0 0 0 4px rgba(120, 120, 128, 0.35);
+}
+
+.island-dock {
+    position: fixed;
+    top: 8px;
+    left: 0;
+    z-index: 109;
+    width: 0;
+    height: 0;
+}
+
+.island-dock[hidden],
+.island-card[hidden] {
+    display: none;
+}
+
+/* Where a line can be dropped */
+.island-zone {
+    position: absolute;
+    top: 0;
+    height: 38px;
+    border: 1.5px dashed var(--color-text-dim);
+    border-radius: 19px;
+    background-color: var(--color-bg-subtle);
+    box-sizing: border-box;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+}
+
+.island-zone.is-open {
+    opacity: 0.7;
+}
+
+.island-pill {
+    position: absolute;
+    top: 0;
+    height: 38px;
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 19px;
+    background-color: var(--island-bg);
+    box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25);
+    color: var(--island-text);
+    white-space: nowrap;
+    container-type: inline-size;
+    touch-action: none;
+    transition: left 260ms var(--island-ease), width 260ms var(--island-ease), border-color var(--transition-fast);
+}
+
+.island-pill [hidden] {
+    display: none !important;
+}
+
+.island-pill:hover,
+.island-pill:has(.island-pill-main[aria-expanded="true"]) {
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+.island-pill.is-placeholder {
+    border: 1.5px dashed var(--color-text-muted);
+    background-color: transparent;
+    box-shadow: none;
+}
+
+.island-pill.is-placeholder > * {
+    visibility: hidden;
+}
+
+.island-pill.is-ghost {
+    position: fixed;
+    z-index: 120;
+    pointer-events: none;
+    transition: none;
+    box-shadow: 0 16px 34px -6px rgba(0, 0, 0, 0.55);
+    scale: 1.04;
+}
+
+.island-pill.is-shaking {
+    animation: island-shake 520ms ease-in-out 120ms;
+}
+
+.island-pill-body {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 100%;
+    padding: 0 12px;
+    overflow: hidden;
+}
+
+.island-pill-main {
+    flex: 1 1 0;
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    gap: 8px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-family: var(--font-main);
+    text-align: left;
+    cursor: pointer;
+}
+
+.island-pill-text {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.island-pill .island-glance-title {
+    font-size: 0.76rem;
+}
+
+.island-pill .island-glance-note {
+    font-size: 0.64rem;
+}
+
+.island-pill .island-glance-icon img {
+    width: 22px;
+    height: 22px;
+}
+
+.island-pill.is-done .island-glance-title {
+    text-decoration: line-through;
+    opacity: 0.6;
+}
+
+.island-pill .island-tick {
+    margin: 0 2px 0 -4px;
+}
+
+/* The tick box takes the place of the calendar icon */
+.island-pill .island-tick:not([hidden]) + .island-pill-main .island-glance-icon {
+    display: none;
+}
+
+.island-pill[data-panel="notifications"] .island-pill-key {
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    border-radius: 8px;
+    background-color: #e5e5ea;
+    color: #0b0b0d;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+}
+
+/* Timer pill: status dot, time, start or pause */
+.island-pill[data-panel="timer"] .island-glance-icon {
+    display: block !important;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: var(--island-idle-dot);
+}
+
+.island-pill[data-state="running"] .island-glance-icon {
+    background-color: var(--island-running);
+}
+
+.island-pill[data-state="paused"] .island-glance-icon {
+    background-color: var(--island-paused);
+}
+
+.island-pill[data-state="alarm"] {
+    border-color: rgba(255, 69, 58, 0.6);
+}
+
+.island-pill[data-state="alarm"] .island-glance-icon {
+    background-color: var(--island-alert);
+    animation: island-flash 0.6s ease-in-out infinite alternate;
+}
+
+.island-pill[data-panel="timer"] :is(.island-glance-title, .island-pill-key) {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.island-pill[data-panel="timer"] .island-pill-key {
+    display: none;
+}
+
+.island-pill-control {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    margin-right: -6px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: #d1d1d6;
+    font-size: 1.1rem;
+    cursor: pointer;
+}
+
+.island-pill-control:hover {
+    background-color: var(--island-hover-bg);
+    color: #ffffff;
+}
+
+.island-pill-x {
+    position: absolute;
+    top: -5px;
+    right: -3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 17px;
+    height: 17px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background-color: #e5e5ea;
+    color: #0b0b0d;
+    font-size: 0.8rem;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity var(--transition-fast);
+}
+
+.island-pill:hover .island-pill-x,
+.island-pill:has(:focus-visible) .island-pill-x {
+    opacity: 1;
+}
+
+.island-pill :focus-visible,
+.island-card-close:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.8);
+    outline-offset: -2px;
+    border-radius: 12px;
+}
+
+/* Smaller pills drop the second line first, then the text */
+@container (max-width: 179px) {
+    .island-pill .island-glance-note {
+        display: none;
+    }
+}
+
+@container (max-width: 109px) {
+    .island-pill-body {
+        padding: 0 8px;
+    }
+
+    .island-pill:is([data-panel="timer"], [data-panel="notifications"]) .island-pill-text,
+    .island-pill-control {
+        display: none;
+    }
+
+    .island-pill[data-panel="timer"] .island-pill-key {
+        display: block;
+    }
+
+    .island-pill:is([data-panel="timer"], [data-panel="notifications"]) .island-pill-main {
+        justify-content: center;
+        gap: 5px;
+    }
+}
+
+@container (max-width: 71px) {
+    .island-pill-body {
+        padding: 0 4px;
+    }
+
+    .island-pill-text,
+    .island-pill[data-panel="timer"] .island-glance-icon {
+        display: none !important;
+    }
+
+    .island-pill-main {
+        justify-content: center;
+        gap: 2px;
+    }
+
+    .island-pill .island-tick {
+        display: none;
+    }
+
+    .island-pill .island-tick:not([hidden]) + .island-pill-main .island-glance-icon {
+        display: flex;
+    }
+
+    .island-pill[data-panel="timer"] .island-pill-key {
+        font-size: 0.68rem;
+    }
+}
+
+/* The panel under a pill looks like the open island */
+.dynamic-island.island-card {
+    top: 54px;
+    z-index: 111;
+    transform: translateX(-50%);
+    transition: none;
+    animation: island-card-in 200ms var(--island-ease) both;
+}
+
+@keyframes island-card-in {
+    from {
+        opacity: 0;
+        translate: 0 -8px;
+    }
+}
+
+.island-card-close {
+    grid-area: menu;
+    align-self: start;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin: -8px 4px 0 2px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--island-muted);
+    font-size: 1.1rem;
+    cursor: pointer;
+}
+
+.island-card-close:hover {
+    background-color: var(--island-hover-bg);
+    color: #ffffff;
 }
 
 /* ==========================================================================
@@ -4071,81 +5881,191 @@ a.nav-logo {
     padding: 1.25rem 1.4rem;
 }
 
-.dp-progress-wrap {
+.dp-day-controls {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.5rem;
 }
 
-.dp-progress-text {
-    font-size: 0.74rem;
-    font-weight: 600;
+.dp-days {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.dp-day-btn {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    background: transparent;
     color: var(--color-text-muted);
-    white-space: nowrap;
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.dp-progress-bar {
-    width: 90px;
-    height: 6px;
-    background: var(--color-bg-subtle);
-    border-radius: var(--radius-full);
-    overflow: hidden;
-    border: 1px solid var(--color-border);
+.dp-day-btn:hover {
+    color: var(--color-text-main);
+    border-color: var(--color-border-hover);
 }
 
-.dp-progress-fill {
-    height: 100%;
-    background: linear-gradient(90deg, var(--color-accent-emerald), var(--color-primary));
-    border-radius: var(--radius-full);
-    transition: width 0.3s ease;
+/* Small dot under today */
+.dp-day-btn.is-today::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 3px;
+    width: 4px;
+    height: 4px;
+    margin-left: -2px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.dp-day-btn.is-selected {
+    background: var(--color-text-main);
+    color: var(--color-bg-surface);
+}
+
+.dp-days-toggle[aria-pressed="false"] {
+    opacity: 0.5;
+}
+
+/* Dragging a template: show where it can go */
+.dp-is-dragging-template .dp-day-btn {
+    border: 1px dashed var(--color-border-hover);
+}
+
+.dp-day-btn.dp-template-target,
+.dp-timeline-list.dp-template-target {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+}
+
+.dp-timeline-list.dp-template-target {
+    border-radius: var(--radius-md);
 }
 
 /* Custom Day Templates Bar */
 .dp-templates-bar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.4rem;
     margin-bottom: 1rem;
     padding-bottom: 0.75rem;
     border-bottom: 1px solid var(--color-separator);
 }
 
-.dp-template-tabs {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    flex: 1;
+/* One button shows the current template; the menu holds the rest */
+.dp-tpl-picker {
+    position: relative;
     min-width: 0;
 }
 
-.dp-template-tab {
+.dp-tpl-current {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.35rem 0.7rem;
-    border-radius: var(--radius-md);
+    gap: 0.45rem;
+    height: 30px;
+    padding: 0 0.6rem 0 0.75rem;
     border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
     background: var(--color-bg-subtle);
+    color: var(--color-text-main);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color var(--transition-fast);
+}
+
+.dp-tpl-current:hover,
+.dp-tpl-current[aria-expanded="true"] {
+    border-color: var(--color-border-hover);
+}
+
+.dp-tpl-current i {
+    color: var(--color-text-dim);
+    font-size: 1rem;
+    transition: transform var(--transition-fast);
+}
+
+.dp-tpl-current[aria-expanded="true"] i {
+    transform: rotate(180deg);
+}
+
+.dp-tpl-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 20;
+    width: 260px;
+    max-width: calc(100vw - 5rem);
+    padding: 0.35rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+    box-shadow: var(--shadow-lg);
+}
+
+.dp-tpl-menu[hidden] {
+    display: none;
+}
+
+/* Out of the way while a template is dragged, so the blocks under it can take the drop */
+.dp-is-dragging-template .dp-tpl-menu {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.dp-template-tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 210px;
+    overflow-y: auto;
+}
+
+.dp-template-tabs .dp-new-tpl-input {
+    width: 100%;
+}
+
+.dp-template-tab {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 0.5rem;
+    min-height: 34px;
+    padding: 0 0.6rem;
+    border-radius: var(--radius-sm);
     color: var(--color-text-muted);
     font-size: var(--font-size-xs);
     font-weight: 600;
     cursor: pointer;
     user-select: none;
-    transition: all var(--transition-fast);
 }
 
-.dp-template-tab:hover {
+.dp-template-tab:hover,
+.dp-template-tab:focus-visible {
+    background: var(--color-bg-subtle);
     color: var(--color-text-main);
-    border-color: var(--color-border-hover);
 }
 
 .dp-template-tab.active {
     background: var(--color-primary-light);
     color: var(--color-primary);
-    border-color: var(--color-primary);
+}
+
+.dp-tpl-count {
+    margin-left: auto;
+    flex-shrink: 0;
+    color: var(--color-text-dim);
+    font-weight: 500;
 }
 
 .dp-tpl-tab-label {
@@ -4182,20 +6102,15 @@ a.nav-logo {
     color: var(--color-accent-rose);
 }
 
-.dp-template-controls {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-shrink: 0;
+.dp-template-controls[hidden] {
+    display: none;
 }
 
 .dp-new-tpl-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.35rem 0.7rem;
-    border-radius: var(--radius-md);
+    height: 30px;
+    padding: 0 0.7rem;
     border: 1px dashed var(--color-border-hover);
+    border-radius: var(--radius-md);
     background: transparent;
     color: var(--color-text-muted);
     font-family: inherit;
@@ -4205,20 +6120,54 @@ a.nav-logo {
     transition: all var(--transition-fast);
 }
 
+.dp-template-controls .dp-new-tpl-form {
+    width: 230px;
+    min-height: 30px;
+}
+
+.dp-clear-day-btn {
+    margin-left: auto;
+    height: 30px;
+    padding: 0 0.7rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-text-muted);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.dp-clear-day-btn:hover:not(:disabled) {
+    color: var(--color-accent-rose);
+    border-color: var(--color-accent-rose);
+}
+
+.dp-clear-day-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
 .dp-new-tpl-btn:hover {
-    color: var(--color-primary);
-    border-color: var(--color-primary);
     background: var(--color-primary-light);
+    border-color: var(--color-primary);
+    color: var(--color-primary);
 }
 
 .dp-new-tpl-form {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 0.3rem;
+    min-height: 34px;
+    flex-shrink: 0;
 }
 
 .dp-new-tpl-input {
-    width: 140px;
+    flex: 1;
+    min-width: 0;
+    width: 100%;
     padding: 0.3rem 0.55rem;
     font-size: var(--font-size-xs);
     border-radius: var(--radius-sm);
@@ -4315,10 +6264,69 @@ a.nav-logo {
 }
 
 .dp-add-time-picker .dp-input {
+    color: var(--color-text-main);
     cursor: pointer;
     font-family: var(--font-mono);
     font-size: 0.74rem;
     font-weight: 600;
+}
+
+/* Overlapping times */
+.dp-overlap-dialog {
+    max-width: 440px;
+}
+
+.dp-overlap-body {
+    padding: 1.1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+    color: var(--color-text-main);
+    overflow-wrap: anywhere;
+}
+
+.dp-overlap-dialog .pm-modal-footer,
+.dp-wheel-dialog .pm-modal-footer {
+    margin: 0;
+    padding: 0.9rem 1.25rem 1.1rem;
+}
+
+.dp-overlap-moves {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+}
+
+.dp-overlap-moves ul {
+    list-style: none;
+    margin: 0.35rem 0 0;
+    padding: 0;
+}
+
+.dp-overlap-moves li {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.2rem 0;
+}
+
+.dp-overlap-moves li span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dp-overlap-moves li b {
+    flex-shrink: 0;
+    font-weight: 600;
+    color: var(--color-text-main);
+}
+
+#dp-overlap-adjust-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 
 /* Phone-Style Drag Scroll Wheel Picker Modal */
@@ -4508,7 +6516,7 @@ a.nav-logo {
     background: var(--color-primary-light);
 }
 
-/* Inline Time Cascade Confirmation Prompt */
+/* Undo bar */
 .dp-time-adjust-prompt {
     display: flex;
     align-items: center;
@@ -4796,160 +6804,103 @@ a.nav-logo {
     color: var(--color-accent-rose);
 }
 
-.dp-card-intro {
-    font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
-    margin-bottom: 0.65rem;
-}
-
-.dp-badge-focus {
-    background: rgba(245, 158, 11, 0.15);
-    color: var(--color-accent-amber);
-    font-size: 0.68rem;
-    font-weight: 700;
-    padding: 2px 8px;
-    border-radius: var(--radius-full);
-    text-transform: uppercase;
-}
-
-/* Big 3 Priorities */
-.dp-big3-list {
+/* Tasks from the Kanban board */
+.dp-tasks-list {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.9rem;
+    max-height: 300px;
+    overflow-y: auto;
 }
 
-.dp-big3-item {
+.dp-tasks-group {
     display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    padding: 0.55rem 0.75rem;
-    background: var(--color-bg-subtle);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    transition: all var(--transition-fast);
+    flex-direction: column;
+    gap: 0.4rem;
 }
 
-.dp-big3-item:hover {
-    border-color: var(--color-border-hover);
-    background: var(--color-bg-surface);
+.dp-tasks-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    color: var(--color-text-muted);
 }
 
-.dp-big3-item.is-done {
-    opacity: 0.6;
-}
-
-.dp-big3-item.is-done .dp-big3-input {
-    text-decoration: line-through;
+.dp-tasks-count,
+.dp-tasks-empty {
+    font-size: var(--font-size-xs);
     color: var(--color-text-dim);
 }
 
-.dp-big3-num {
-    font-weight: 700;
-    font-size: 0.82rem;
-    color: var(--color-primary);
-    width: 18px;
-    text-align: center;
-    flex-shrink: 0;
-}
-
-.dp-big3-input {
-    flex: 1;
-    background: transparent;
-    border: none;
-    outline: none;
+.dp-task-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.5rem 0.7rem;
+    background: var(--color-bg-subtle);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
     font-size: var(--font-size-sm);
+    line-height: 1.4;
     color: var(--color-text-main);
-    font-family: inherit;
-    font-weight: 500;
+    cursor: pointer;
+    transition: border-color var(--transition-fast), opacity var(--transition-fast);
 }
 
-/* Habits List */
-.dp-habits-list {
+.dp-task-item:hover {
+    border-color: var(--color-border-hover);
+}
+
+.dp-task-item span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.dp-task-item.is-done {
+    opacity: 0.55;
+    text-decoration: line-through;
+}
+
+/* Client Requests List */
+.dp-requests-list {
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
 }
 
-.dp-habit-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.45rem 0.65rem;
-    border-radius: var(--radius-sm);
-    transition: background var(--transition-fast);
-}
-
-.dp-habit-item:hover {
-    background: var(--color-bg-subtle);
-}
-
-.dp-habit-left {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
+.dp-request-open {
     flex: 1;
-    cursor: pointer;
-}
-
-.dp-habit-title {
-    font-size: var(--font-size-sm);
-    color: var(--color-text-main);
-    transition: color var(--transition-fast);
-}
-
-.dp-habit-item.is-done .dp-habit-title {
-    text-decoration: line-through;
-    color: var(--color-text-dim);
-}
-
-.dp-habit-del-btn {
-    background: transparent;
-    border: none;
-    color: var(--color-text-dim);
-    cursor: pointer;
-    font-size: 0.95rem;
-    opacity: 0;
-    transition: opacity var(--transition-fast), color var(--transition-fast);
-}
-
-.dp-habit-item:hover .dp-habit-del-btn {
-    opacity: 1;
-}
-
-.dp-habit-del-btn:hover {
-    color: var(--color-accent-rose);
-}
-
-/* Day Scratchpad */
-.dp-autosave-indicator {
-    font-size: 0.72rem;
-    color: var(--color-accent-emerald);
-    font-weight: 600;
+    min-width: 0;
     display: flex;
-    align-items: center;
-    gap: 0.25rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.3rem;
+    padding: 0;
+    background: none;
+    border: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
 }
 
-.dp-scratchpad {
-    width: 100%;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-bg-subtle);
-    padding: 0.75rem 0.85rem;
-    font-family: inherit;
-    font-size: var(--font-size-sm);
-    line-height: 1.6;
-    color: var(--color-text-main);
-    outline: none;
-    resize: vertical;
-    min-height: 90px;
-    transition: border-color var(--transition-fast), background var(--transition-fast);
+.dp-request-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
 }
 
-.dp-scratchpad:focus {
-    border-color: var(--color-primary);
-    background: var(--color-bg-surface);
+.dp-request-item.is-done .dp-request-text {
+    text-decoration: line-through;
+}
+
+.clm-request-done {
+    flex-shrink: 0;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--color-accent-emerald);
 }
 
 /* Workspace Auto-save Badge & Settings Modal Helpers */
@@ -5016,10 +6967,139 @@ a.nav-logo {
     padding: 0.5rem 0.85rem;
 }
 
+/* The three cards on the right are always the same size; only their lists scroll */
+.dp-col-sidebar > .dp-card {
+    display: flex;
+    flex-direction: column;
+    height: 260px;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.dp-col-sidebar > .dp-card > .ws-card-header,
+.dp-col-sidebar > .dp-card > .dp-draggable-add-form {
+    flex-shrink: 0;
+}
+
+.dp-tasks-list,
+.dp-draggables-list,
+.dp-requests-list {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    align-content: flex-start;
+}
+
+.dp-tasks-list > *,
+.dp-requests-list > * {
+    flex-shrink: 0;
+}
+
+@media (min-width: 961px) {
+    .dp-col-sidebar {
+        height: calc(100vh - var(--header-height) - 4rem);
+        min-height: 420px;
+    }
+
+    .dp-col-sidebar > .dp-card {
+        flex: 1 1 0;
+        height: auto;
+    }
+}
+
+/* Side by side, the timeline card ends at the bottom of the screen and only its list scrolls */
+@media (min-width: 961px) {
+    .dp-schedule-card {
+        height: calc(100vh - var(--header-height) - 4rem);
+        min-height: 420px;
+    }
+
+    .dp-timeline-list {
+        min-height: 0;
+        overflow-y: auto;
+        scrollbar-gutter: stable;
+    }
+
+    .dp-block-item,
+    .dp-new-block-dropzone {
+        flex-shrink: 0;
+    }
+}
+
+/* Phones: the task gets its own line under the time */
+@media (max-width: 480px) {
+    .dp-block-item {
+        flex-wrap: wrap;
+    }
+
+    .dp-block-time {
+        margin-right: auto;
+    }
+
+    .dp-block-task {
+        order: 1;
+        flex: 1 0 100%;
+    }
+
+    /* The name box gets its own line under Custom and Clear day */
+    .dp-template-controls:has(.dp-new-tpl-form:not([style*="none"])) {
+        order: 1;
+        flex: 1 0 100%;
+    }
+
+    .dp-template-controls .dp-new-tpl-form {
+        width: 100%;
+    }
+
+    /* Day buttons share one full row with the two icon buttons */
+    .dp-schedule-card .dp-day-controls {
+        flex-wrap: nowrap;
+        width: 100%;
+        margin-top: 0.35rem;
+    }
+
+    .dp-days {
+        flex: 1;
+        gap: 0;
+        justify-content: space-between;
+    }
+}
+
+@media (max-width: 360px) {
+    .dp-requests-card .dp-drag-tip {
+        display: none;
+    }
+
+    .dp-template-controls {
+        order: 1;
+        flex: 1 0 100%;
+    }
+
+    .dp-day-btn {
+        width: 24px;
+        height: 24px;
+    }
+
+    .dp-day-btn.is-today::after {
+        bottom: 1px;
+    }
+
+    .dp-block-item {
+        column-gap: 0.4rem;
+        padding-inline: 0.6rem;
+    }
+}
+
 /* Responsive Day Planner */
 @media (max-width: 960px) {
     .dp-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .dp-schedule-card .ws-card-header,
+    .dp-day-controls {
+        flex-wrap: wrap;
     }
 }
 
