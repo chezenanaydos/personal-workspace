@@ -77,7 +77,7 @@
     /* Nav & section separators */
 
     /* --- 📐 LAYOUT DIMENSIONS --- */
-    --sidebar-width: 250px;
+    --sidebar-width: 200px;
     /* Expanded sidebar width */
     --sidebar-collapsed-width: 74px;
     /* Collapsed sidebar width (icon only) */
@@ -258,8 +258,8 @@ nav {
     border-top: none;
     display: flex;
     flex-direction: column;
-    padding: 1.25rem 1rem;
-    gap: 0.85rem;
+    padding: 1rem 0.75rem;
+    gap: 0.65rem;
     overflow-y: auto;
     overflow-x: hidden;
     white-space: nowrap;
@@ -307,7 +307,7 @@ nav {
 
 /* Brand shown when sidebar is open */
 body:not(.sidebar-collapsed) .sidebar-brand-wrapper {
-    width: 170px;
+    width: 120px;
     opacity: 1;
     pointer-events: auto;
 }
@@ -324,7 +324,7 @@ body:not(.sidebar-collapsed) .sidebar-brand-wrapper {
 .nav-logo {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.55rem;
     padding: 0.5rem 0.25rem;
     border-radius: var(--radius-md);
     cursor: pointer;
@@ -337,8 +337,8 @@ body:not(.sidebar-collapsed) .sidebar-brand-wrapper {
 }
 
 .nav-logo-mark {
-    width: 1.9rem;
-    height: 1.9rem;
+    width: 1.55rem;
+    height: 1.55rem;
     flex-shrink: 0;
     color: var(--color-text-main);
     transition: color var(--transition-fast), transform var(--transition-fast);
@@ -350,7 +350,7 @@ body:not(.sidebar-collapsed) .sidebar-brand-wrapper {
 }
 
 .nav-logo-text {
-    font-size: var(--font-size-base);
+    font-size: 0.875rem;
     font-weight: 700;
     letter-spacing: -0.02em;
     color: var(--color-text-main);
@@ -384,10 +384,10 @@ body:not(.sidebar-collapsed) .sidebar-brand-wrapper {
 .nagivation-buttons li a {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.65rem 0.85rem;
+    gap: 0.55rem;
+    padding: 0.4rem 0.65rem;
     border-radius: var(--radius-md);
-    font-size: var(--font-size-sm);
+    font-size: 0.78rem;
     font-weight: 500;
     color: var(--color-text-muted);
     transition: all var(--transition-fast);
@@ -398,8 +398,8 @@ body:not(.sidebar-collapsed) .sidebar-brand-wrapper {
 /* Nav Link Icons (Boxicons) */
 .navigation-buttons li a i,
 .nagivation-buttons li a i {
-    font-size: 1.25rem;
-    min-width: 22px;
+    font-size: 1rem;
+    min-width: 18px;
     text-align: center;
     color: var(--color-text-dim);
     transition: color var(--transition-fast), transform var(--transition-fast);
@@ -479,7 +479,7 @@ nav>div:last-child a {
     flex: 1;
     justify-content: center;
     gap: 0;
-    padding: 0.65rem 0.35rem;
+    padding: 0.45rem 0.35rem;
 }
 
 .nav-footer .footer-btn span {
@@ -488,8 +488,8 @@ nav>div:last-child a {
 
 .footer-btn i,
 nav>div:last-child button i {
-    font-size: 1.25rem;
-    min-width: 22px;
+    font-size: 1rem;
+    min-width: 18px;
     color: var(--color-text-dim);
     transition: color var(--transition-fast);
 }
@@ -940,6 +940,15 @@ body.sidebar-collapsed .workspace-header::after {
     .navigation-buttons li a,
     .nagivation-buttons li a {
         padding: 0.5rem;
+        justify-content: center;
+        /* Small icons, but still easy to tap */
+        min-width: 38px;
+        min-height: 36px;
+    }
+
+    .nav-footer .footer-btn {
+        min-width: 34px;
+        min-height: 41px;
     }
 
     .nav-footer,
