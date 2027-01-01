@@ -3720,6 +3720,21 @@ body.is-dragging-active * {
     margin: 0 0 0.35rem 0;
 }
 
+.cal-legal-links {
+    display: flex;
+    gap: 0.9rem;
+    font-size: var(--font-size-xs);
+}
+
+.cal-legal-links a {
+    color: var(--color-text-muted);
+    text-decoration: underline;
+}
+
+.cal-legal-links a:hover {
+    color: var(--color-text-main);
+}
+
 .cal-api-feedback {
     padding: 0.55rem 0.85rem;
     border-radius: var(--radius-md);

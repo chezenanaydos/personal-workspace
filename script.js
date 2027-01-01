@@ -4477,7 +4477,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (!response || response.error || !response.access_token) {
                         showCalFeedback(response && response.error === 'access_denied'
                             ? 'Your calendar was not connected because access was not allowed.'
-                            : 'Google could not sign you in. Please try again.', 'error');
+                            : `Google could not sign you in. Reason: ${(response && (response.error_description || response.error)) || 'no answer from Google'}`, 'error');
                         return;
                     }
                     // People can untick the calendar permission on Google's screen
@@ -4501,7 +4501,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             client.requestAccessToken({ prompt: wasConnected ? '' : 'select_account' });
         } catch (err) {
-            showCalFeedback('Google could not sign you in. Please try again.', 'error');
+            showCalFeedback(`Google could not sign you in. Reason: ${err.message || err}`, 'error');
         }
     }
 
