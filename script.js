@@ -24,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'zen_custom_google_cal',
         'zen_cal_id',
         'zen_cal_mode',
+        'zen_cal_events',
         'zen_cal_selected_ids',
         'zen_active_section',
         'zen_sidebar_collapsed',
@@ -227,7 +228,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const islandSettings = {
             focus: 25, short: 5, long: 15, rounds: 4, autoStart: false,
             sound: 'classic', volume: 50,
-            notifyTimer: true, notifyPlanner: true, notifyClients: true, popups: false,
+            notifyTimer: true, notifyPlanner: true, notifyCalendar: true, notifyClients: true, popups: false,
             hideTicked: false,
             closedView: 'last', lastView: 'timer', notifShake: true,
             place: 'center', out: [],
@@ -1099,6 +1100,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (notif.target === 'timer') { openPanel('timer'); return; }
             openPanel(null);
             closeCard();
+            if (notif.date) openLocalDay(notif.date);
             activateSection(notif.target, true);
             if (dynamicIsland.contains(document.activeElement)) document.activeElement.blur();
         }
@@ -1177,7 +1179,8 @@ document.addEventListener('DOMContentLoaded', () => {
             renderNotifs();
         });
 
-        // Looks for Day Planner blocks that just started and client deadlines that are close
+        // Looks for Day Planner blocks that just started, and calendar events and client
+        // deadlines that are close
         function checkNotifs() {
             const now = new Date();
             const day = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
@@ -1193,6 +1196,20 @@ document.addEventListener('DOMContentLoaded', () => {
                         key: `planner-${day}-${block.id || i}-${start}`, icon: 'bx-calendar-check',
                         title: block.task || 'Untitled block', note: 'Starting now',
                         target: 'day-planner', at: Date.now()
+                    });
+                });
+            }
+
+            if (islandSettings.notifyCalendar) {
+                getLocalEvents().forEach(event => {
+                    if (event.allDay) return;
+                    const start = new Date(`${event.date}T${event.start}`);
+                    if (now >= start || start - now > 10 * 60000) return;
+                    addNotif({
+                        key: `calendar-${event.id}-${event.date}-${event.start}`, icon: 'bx-calendar',
+                        title: event.title,
+                        note: 'Starts at ' + start.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
+                        target: 'calendar', date: event.date, at: Date.now()
                     });
                 });
             }
@@ -4117,7 +4134,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(updateScheduleClock, 1000);
 
     /* =========================================================
-       6. GOOGLE CALENDAR (Google sign-in, or a public calendar)
+       6. CALENDAR (Zen Space calendar, Google sign-in, or a public calendar)
        ========================================================= */
     const calConfigBtn        = document.getElementById('cal-config-btn');
     const calConfigPanel      = document.getElementById('cal-config-panel');
@@ -4135,6 +4152,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const calBannerSignInBtn  = document.getElementById('cal-banner-signin-btn');
     const calApiFeedback      = document.getElementById('cal-api-feedback');
     const calStatusPill       = document.getElementById('cal-status-pill');
+    const calChoice           = document.getElementById('cal-choice');
+    const calExternalLink     = document.getElementById('cal-external-link');
+    const calAddBtn           = document.getElementById('cal-add-btn');
+    const calModeLocalBtn     = document.getElementById('cal-mode-local-btn');
     const calModeApiBtn       = document.getElementById('cal-mode-api-btn');
     const calModeEmbedBtn     = document.getElementById('cal-mode-embed-btn');
     const calRefreshBtn       = document.getElementById('cal-refresh-btn');
@@ -4156,7 +4177,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const OAUTH_SCOPE     = 'https://www.googleapis.com/auth/calendar.readonly';
 
     let calId            = safeGet('zen_cal_id', '');
-    let calMode          = safeGet('zen_cal_mode', 'api');
+    // 'local' (Zen Space), 'api' (Google), 'embed' (public), or '' until they choose
+    let calMode          = safeGet('zen_cal_mode', '');
 
     let oauthToken       = safeGet('zen_cal_oauth_token', '');
     let oauthExpiresAt   = Number(safeGet('zen_cal_oauth_expires', '0')) || 0;
@@ -4167,6 +4189,7 @@ document.addEventListener('DOMContentLoaded', () => {
     calViewDate.setDate(1);
     let calSelectedYMD   = toYMD(new Date());
     let calFetchedEvents = [];
+    let calLoadId        = 0; // Google's answer is ignored if the calendar was changed meanwhile
 
     function hasValidOAuthToken() {
         return Boolean(oauthToken && Date.now() < (oauthExpiresAt - 30000));
@@ -4281,8 +4304,20 @@ document.addEventListener('DOMContentLoaded', () => {
         return startStr === endStr ? startStr : `${startStr} - ${endStr}`;
     }
 
-    function getEventsForYMD(ymd) {
-        return calFetchedEvents.filter(ev => {
+    // The events of the calendar on screen, in Google's format
+    function getShownEvents() {
+        return calMode === 'local' ? getLocalEvents().map(toCalendarEvent) : calFetchedEvents;
+    }
+
+    // Google only sends the month on screen; the Zen Space calendar has every month
+    function getMonthEvents() {
+        if (calMode !== 'local') return calFetchedEvents;
+        const month = toYMD(calViewDate).slice(0, 7);
+        return getShownEvents().filter(ev => getEventDateRangeYMD(ev).startYMD.startsWith(month));
+    }
+
+    function getEventsForYMD(ymd, events = getShownEvents()) {
+        return events.filter(ev => {
             const r = getEventDateRangeYMD(ev);
             if (!r) return false;
             return ymd >= r.startYMD && ymd <= r.endYMD;
@@ -4302,13 +4337,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const locHtml = ev.location
             ? `<div class="cal-event-meta"><i class="bx bx-map"></i> <span>${esc(ev.location)}</span></div>`
             : '';
-        const descText = (ev.description || '').replace(/<[^>]*>/g, '').trim();
+        // Google's descriptions can contain HTML. Notes typed here are plain text
+        const descText = (ev._localId ? ev.description : (ev.description || '').replace(/<[^>]*>/g, '')).trim();
         const descHtml = descText
             ? `<div class="cal-event-meta"><i class="bx bx-align-left"></i> <span>${esc(descText.slice(0, 140))}${descText.length > 140 ? '...' : ''}</span></div>`
             : '';
 
+        const editAttrs = ev._localId
+            ? `role="button" tabindex="0" title="Edit event" data-event-id="${esc(ev._localId)}"`
+            : '';
+
         return `
-            <div class="cal-event-card" ${borderStyle}>
+            <div class="cal-event-card" ${borderStyle} ${editAttrs}>
                 <div class="cal-event-time">${esc(datePrefix + timeText)} ${calTag}</div>
                 <div class="cal-event-title">
                     <span>${esc(title)}</span>
@@ -4361,8 +4401,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const month = calViewDate.getMonth();
         calMonthLabel.textContent = calViewDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
+        const shownEvents = getShownEvents();
+        const monthCount = getMonthEvents().length;
         if (calEventsSummary) {
-            calEventsSummary.textContent = `${calFetchedEvents.length} event${calFetchedEvents.length === 1 ? '' : 's'}`;
+            calEventsSummary.textContent = `${monthCount} event${monthCount === 1 ? '' : 's'}`;
         }
 
         const firstDayOfMonth = new Date(year, month, 1);
@@ -4378,7 +4420,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const isOther = cellDate.getMonth() !== month;
             const isToday = ymd === todayYMD;
             const isSelected = ymd === calSelectedYMD;
-            const dayEvents = getEventsForYMD(ymd);
+            const dayEvents = getEventsForYMD(ymd, shownEvents);
 
             const chips = dayEvents.slice(0, 2).map(ev => {
                 const chipStyle = ev._calColor
@@ -4421,7 +4463,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (calDayEventsList) {
             const selectedEvents = getEventsForYMD(calSelectedYMD);
             if (selectedEvents.length === 0) {
-                calDayEventsList.innerHTML = `<div class="cal-empty-msg">No events scheduled for this day.</div>`;
+                calDayEventsList.innerHTML = `<div class="cal-empty-msg">${calMode === 'local' ? 'Nothing here yet. Press Add event.' : 'No events scheduled for this day.'}</div>`;
             } else {
                 calDayEventsList.innerHTML = selectedEvents.map(ev => renderEventCardHtml(ev, false)).join('');
             }
@@ -4429,7 +4471,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (calUpcomingList) {
             const todayYMD = toYMD(new Date());
-            const upcoming = calFetchedEvents.filter(ev => {
+            const upcoming = getMonthEvents().filter(ev => {
                 const r = getEventDateRangeYMD(ev);
                 return r && r.endYMD >= todayYMD;
             });
@@ -4501,11 +4543,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
             client.requestAccessToken({ prompt: wasConnected ? '' : 'select_account' });
         } catch (err) {
-            showCalFeedback(`Google could not sign you in. Reason: ${err.message || err}`, 'error');
+            // Ad blockers and similar extensions replace the browser's own "open a window"
+            showCalFeedback(/open is not a function/.test(err.message)
+                ? 'Something in your browser is blocking the Google window. Turn off your ad blocker for this site or try another browser.'
+                : `Google could not sign you in. Reason: ${err.message || err}`, 'error');
         }
     }
 
     async function fetchGoogleCalendarEvents(forceListRefresh = false) {
+        const loadId = ++calLoadId;
         updateOAuthButtons();
 
         if (!hasValidOAuthToken()) {
@@ -4524,6 +4570,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     headers: { Authorization: `Bearer ${oauthToken}` }
                 });
                 const listData = await listRes.json();
+                if (loadId !== calLoadId) return;
 
                 if (listRes.status === 401) {
                     clearOAuthToken();
@@ -4586,6 +4633,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return items.map(ev => ({ ...ev, _calColor: calColor, _calName: calName }));
             }));
 
+            if (loadId !== calLoadId) return;
             const merged = results.flat();
             merged.sort((a, b) => {
                 const aKey = (a.start && (a.start.dateTime || a.start.date)) || '';
@@ -4598,6 +4646,7 @@ document.addEventListener('DOMContentLoaded', () => {
             setCalStatus('Connected', 'is-connected');
             renderApiCalendarGrid();
         } catch (err) {
+            if (loadId !== calLoadId) return;
             if (err && err.message === 'AUTH_EXPIRED') {
                 clearOAuthToken();
                 showSignIn(true);
@@ -4610,25 +4659,46 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // Redraws the calendar on screen, after changing the month for example
+    function refreshCalendar() {
+        if (calMode === 'local') renderApiCalendarGrid();
+        else fetchGoogleCalendarEvents(false);
+    }
+
     function applyCalendarMode(mode, shouldSave = true) {
-        calMode = mode === 'api' ? 'api' : 'embed';
+        calMode = ['local', 'api', 'embed'].includes(mode) ? mode : '';
+        calLoadId++;
         if (shouldSave) safeSet('zen_cal_mode', calMode);
 
-        if (calModeApiBtn) calModeApiBtn.classList.toggle('active', calMode === 'api');
-        if (calModeEmbedBtn) calModeEmbedBtn.classList.toggle('active', calMode === 'embed');
+        [[calModeLocalBtn, 'local'], [calModeApiBtn, 'api'], [calModeEmbedBtn, 'embed']].forEach(([btn, name]) => {
+            if (!btn) return;
+            btn.classList.toggle('active', calMode === name);
+            btn.setAttribute('aria-pressed', String(calMode === name));
+        });
 
-        if (calMode === 'api') {
-            if (calEmbedWrap) calEmbedWrap.style.display = 'none';
-            if (calApiView) calApiView.style.display = 'flex';
-            if (calConfigBtn) calConfigBtn.style.display = 'none';
-            if (calConfigPanel) calConfigPanel.style.display = 'none';
+        const isMonthView = calMode === 'local' || calMode === 'api';
+        if (calChoice) calChoice.style.display = calMode ? 'none' : 'flex';
+        if (calApiView) calApiView.style.display = isMonthView ? 'flex' : 'none';
+        if (calEmbedWrap) calEmbedWrap.style.display = calMode === 'embed' ? 'block' : 'none';
+        if (calConfigBtn) calConfigBtn.style.display = calMode === 'embed' ? 'inline-flex' : 'none';
+        if (calConfigPanel && calMode !== 'embed') calConfigPanel.style.display = 'none';
+        if (calAddBtn) calAddBtn.style.display = calMode === 'local' ? 'inline-flex' : 'none';
+        if (calExternalLink) calExternalLink.style.display = calMode === 'api' || calMode === 'embed' ? '' : 'none';
+        updateOAuthButtons();
+        showCalFeedback('', '');
+
+        if (calMode === 'local') {
+            if (calNoKeyBanner) calNoKeyBanner.style.display = 'none';
+            if (calApiLayout) calApiLayout.style.display = 'grid';
+            if (calPickerSection) calPickerSection.style.display = 'none';
+            setCalStatus('Saved in this browser', '');
+            renderApiCalendarGrid();
+        } else if (calMode === 'api') {
+            renderCalendarPicker();
+            renderApiCalendarGrid();
             fetchGoogleCalendarEvents(false);
         } else {
-            if (calApiView) calApiView.style.display = 'none';
-            if (calEmbedWrap) calEmbedWrap.style.display = 'block';
-            if (calConfigBtn) calConfigBtn.style.display = 'inline-flex';
-            updateOAuthButtons();
-            setCalStatus('Public calendar', '');
+            setCalStatus(calMode === 'embed' ? 'Public calendar' : '', '');
         }
     }
 
@@ -4638,6 +4708,8 @@ document.addEventListener('DOMContentLoaded', () => {
             calIframe.src = savedUrl || DEFAULT_CAL_URL;
         }
         if (calUrlInput) calUrlInput.value = calId || savedUrl || '';
+        // Signed in with Google before this choice existed
+        if (!calMode && oauthToken) calMode = 'api';
         applyCalendarMode(calMode, false);
     }
 
@@ -4668,6 +4740,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    if (calModeLocalBtn) calModeLocalBtn.addEventListener('click', () => applyCalendarMode('local', true));
     if (calModeApiBtn) calModeApiBtn.addEventListener('click', () => applyCalendarMode('api', true));
     if (calModeEmbedBtn) calModeEmbedBtn.addEventListener('click', () => applyCalendarMode('embed', true));
     if (calRefreshBtn) calRefreshBtn.addEventListener('click', () => fetchGoogleCalendarEvents(true));
@@ -4675,14 +4748,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (calPrevMonthBtn) {
         calPrevMonthBtn.addEventListener('click', () => {
             calViewDate = new Date(calViewDate.getFullYear(), calViewDate.getMonth() - 1, 1);
-            fetchGoogleCalendarEvents(false);
+            refreshCalendar();
         });
     }
 
     if (calNextMonthBtn) {
         calNextMonthBtn.addEventListener('click', () => {
             calViewDate = new Date(calViewDate.getFullYear(), calViewDate.getMonth() + 1, 1);
-            fetchGoogleCalendarEvents(false);
+            refreshCalendar();
         });
     }
 
@@ -4691,7 +4764,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const now = new Date();
             calViewDate = new Date(now.getFullYear(), now.getMonth(), 1);
             calSelectedYMD = toYMD(now);
-            fetchGoogleCalendarEvents(false);
+            refreshCalendar();
         });
     }
 
@@ -4723,6 +4796,175 @@ document.addEventListener('DOMContentLoaded', () => {
             if (calConfigPanel) calConfigPanel.style.display = 'none';
         });
     }
+
+    /* ---- Zen Space calendar: events kept in this browser ---- */
+
+    const LOCAL_EVENTS_KEY  = 'zen_cal_events';
+    const calEventModal     = document.getElementById('cal-event-modal');
+    const calEventForm      = document.getElementById('cal-event-form');
+    const calEventTitle     = document.getElementById('cal-event-title');
+    const calEventDate      = document.getElementById('cal-event-date');
+    const calEventAllDay    = document.getElementById('cal-event-allday');
+    const calEventTimes     = document.getElementById('cal-event-times');
+    const calEventStart     = document.getElementById('cal-event-start');
+    const calEventEnd       = document.getElementById('cal-event-end');
+    const calEventNote      = document.getElementById('cal-event-note');
+    const calEventError     = document.getElementById('cal-event-error');
+    const calEventDeleteBtn = document.getElementById('cal-event-delete-btn');
+    const calDeleteModal    = document.getElementById('cal-delete-modal');
+    let calEditingId = ''; // '' while adding a new event
+
+    // Always read from storage: another tab may have changed the events.
+    // Each event: { id, title, date: 'YYYY-MM-DD', allDay, start: 'HH:MM', end: 'HH:MM', note }
+    function getLocalEvents() {
+        const saved = safeGetJSON(LOCAL_EVENTS_KEY, []);
+        const sortKey = (event) => event.date + (event.allDay ? '' : event.start);
+        return (Array.isArray(saved) ? saved : [])
+            .filter(event => event && event.id && event.title && /^\d{4}-\d{2}-\d{2}$/.test(event.date)
+                && (event.allDay || (/^\d{2}:\d{2}$/.test(event.start) && /^\d{2}:\d{2}$/.test(event.end))))
+            .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+    }
+
+    // Same format as Google's events, so both calendars share one month view
+    function toCalendarEvent(event) {
+        return {
+            _localId: event.id,
+            summary: event.title,
+            description: event.note || '',
+            start: event.allDay ? { date: event.date } : { dateTime: `${event.date}T${event.start}` },
+            end: event.allDay ? null : { dateTime: `${event.date}T${event.end}` }
+        };
+    }
+
+    // Shows a day in the Zen Space calendar
+    function openLocalDay(ymd) {
+        const [y, m] = ymd.split('-').map(Number);
+        calViewDate = new Date(y, m - 1, 1);
+        calSelectedYMD = ymd;
+        applyCalendarMode('local', true);
+    }
+
+    function addHourToTime(time) {
+        const [h, m] = time.split(':').map(Number);
+        return h >= 23 ? '23:59' : `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function showEventError(message, input) {
+        calEventError.textContent = message;
+        calEventError.hidden = !message;
+        if (input) input.focus();
+    }
+
+    function openEventModal(id = '') {
+        const event = getLocalEvents().find(ev => ev.id === id);
+        const nextHour = `${String(Math.min(new Date().getHours() + 1, 23)).padStart(2, '0')}:00`;
+        calEditingId = event ? id : '';
+        document.getElementById('cal-event-heading').textContent = event ? 'Edit event' : 'Add event';
+        calEventTitle.value = event ? event.title : '';
+        calEventDate.value = event ? event.date : calSelectedYMD;
+        calEventAllDay.checked = Boolean(event && event.allDay);
+        calEventStart.value = (event && event.start) || nextHour;
+        calEventEnd.value = (event && event.end) || addHourToTime(calEventStart.value);
+        calEventNote.value = (event && event.note) || '';
+        calEventTimes.hidden = calEventAllDay.checked;
+        calEventDeleteBtn.hidden = !event;
+        showEventError('');
+        calEventModal.style.display = 'flex';
+        calEventTitle.focus();
+    }
+
+    function closeEventModal() {
+        calDeleteModal.style.display = 'none';
+        calEventModal.style.display = 'none';
+        if (calMode === 'local') calAddBtn.focus({ preventScroll: true });
+    }
+
+    function saveEvent() {
+        const event = {
+            id: calEditingId || `ev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            title: calEventTitle.value.trim(),
+            date: calEventDate.value,
+            allDay: calEventAllDay.checked,
+            note: calEventNote.value.trim()
+        };
+        if (!event.title) { showEventError('Give the event a title.', calEventTitle); return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(event.date)) { showEventError('Pick a date.', calEventDate); return; }
+        if (!event.allDay) {
+            event.start = calEventStart.value;
+            event.end = calEventEnd.value;
+            if (!event.start) { showEventError('Pick a start time.', calEventStart); return; }
+            if (!event.end) { showEventError('Pick an end time.', calEventEnd); return; }
+            if (event.end <= event.start) { showEventError('The end time must be after the start time.', calEventEnd); return; }
+        }
+        const others = getLocalEvents().filter(ev => ev.id !== event.id);
+        if (!safeSetJSON(LOCAL_EVENTS_KEY, [...others, event])) {
+            showEventError('This browser could not save the event.');
+            return;
+        }
+        closeEventModal();
+        openLocalDay(event.date);
+    }
+
+    function askDeleteEvent() {
+        const event = getLocalEvents().find(ev => ev.id === calEditingId);
+        if (!event) { closeEventModal(); renderApiCalendarGrid(); return; } // deleted in another tab
+        document.getElementById('cal-delete-text').textContent = `"${event.title}" will be removed. This can't be undone.`;
+        calDeleteModal.style.display = 'flex';
+        document.getElementById('cal-delete-cancel-btn').focus();
+    }
+
+    function closeDeleteModal() {
+        calDeleteModal.style.display = 'none';
+        calEventDeleteBtn.focus();
+    }
+
+    calAddBtn.addEventListener('click', () => openEventModal());
+    calEventForm.addEventListener('submit', (e) => { e.preventDefault(); saveEvent(); });
+    calEventAllDay.addEventListener('change', () => { calEventTimes.hidden = calEventAllDay.checked; });
+    // Moving the start past the end moves the end too
+    calEventStart.addEventListener('change', () => {
+        if (calEventStart.value && calEventEnd.value <= calEventStart.value) calEventEnd.value = addHourToTime(calEventStart.value);
+    });
+    document.getElementById('cal-event-close-btn').addEventListener('click', closeEventModal);
+    document.getElementById('cal-event-cancel-btn').addEventListener('click', closeEventModal);
+    calEventDeleteBtn.addEventListener('click', askDeleteEvent);
+    document.getElementById('cal-delete-cancel-btn').addEventListener('click', closeDeleteModal);
+    document.getElementById('cal-delete-yes-btn').addEventListener('click', () => {
+        safeSetJSON(LOCAL_EVENTS_KEY, getLocalEvents().filter(ev => ev.id !== calEditingId));
+        closeEventModal();
+        renderApiCalendarGrid();
+    });
+    calDeleteModal.addEventListener('click', (e) => { if (e.target === calDeleteModal) closeDeleteModal(); });
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (calDeleteModal.style.display !== 'none') closeDeleteModal();
+        else if (calEventModal.style.display !== 'none') closeEventModal();
+    });
+
+    // Click an event in either list to edit it
+    [calDayEventsList, calUpcomingList].forEach(list => {
+        list.addEventListener('click', (e) => {
+            const card = e.target.closest('[data-event-id]');
+            if (card) openEventModal(card.dataset.eventId);
+        });
+        list.addEventListener('keydown', (e) => {
+            const card = e.target.closest('[data-event-id]');
+            if (!card || (e.key !== 'Enter' && e.key !== ' ')) return;
+            e.preventDefault();
+            openEventModal(card.dataset.eventId);
+        });
+    });
+
+    // Another tab changed the events
+    window.addEventListener('storage', (e) => {
+        if (e.key === LOCAL_EVENTS_KEY && calMode === 'local') renderApiCalendarGrid();
+    });
+
+    document.getElementById('cal-choice-local-btn').addEventListener('click', () => applyCalendarMode('local', true));
+    document.getElementById('cal-choice-google-btn').addEventListener('click', () => {
+        applyCalendarMode('api', true);
+        startGoogleSignIn();
+    });
 
     loadSavedCalendar();
 

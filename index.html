@@ -147,6 +147,7 @@
             <div class="island-settings-group" data-group="notify" hidden>
                 <label>Finished timers <input type="checkbox" class="island-switch" data-setting="notifyTimer"></label>
                 <label>Day Planner blocks <input type="checkbox" class="island-switch" data-setting="notifyPlanner"></label>
+                <label>Calendar events <input type="checkbox" class="island-switch" data-setting="notifyCalendar"></label>
                 <label>Client deadlines <input type="checkbox" class="island-switch" data-setting="notifyClients"></label>
                 <label>Windows pop-ups <input type="checkbox" class="island-switch" data-setting="popups"></label>
                 <p class="island-hint" id="island-popup-hint" role="status" hidden></p>
@@ -452,20 +453,24 @@
 
 
                 <!-- =============================================
-                     CALENDAR SECTION (Google sign-in + public calendar)
+                     CALENDAR SECTION (Zen Space, Google or public calendar)
                      ============================================= -->
                 <section id="calendar" class="ws-section" style="display: none;">
                     <div class="ws-card ws-calendar-card">
                         <div class="ws-card-header">
                             <div class="ws-header-group">
-                                <span class="ws-card-title"><i class="bx bx-calendar"></i> Google Calendar</span>
+                                <span class="ws-card-title"><i class="bx bx-calendar"></i> Calendar</span>
                                 <span class="cal-status-pill" id="cal-status-pill">Not connected</span>
                             </div>
                             <div class="ws-header-actions">
                                 <div class="cal-mode-switch" role="group" aria-label="Calendar view mode">
-                                    <button type="button" class="cal-mode-btn active" id="cal-mode-api-btn"
+                                    <button type="button" class="cal-mode-btn" id="cal-mode-local-btn"
+                                        data-cal-mode="local" title="Your own calendar, saved in this browser">
+                                        <i class="bx bx-calendar"></i> <span>Zen Space</span>
+                                    </button>
+                                    <button type="button" class="cal-mode-btn" id="cal-mode-api-btn"
                                         data-cal-mode="api" title="Your own Google calendars">
-                                        <i class="bx bx-calendar"></i> <span>My Calendar</span>
+                                        <i class="bxl bx-google"></i> <span>Google</span>
                                     </button>
                                     <button type="button" class="cal-mode-btn" id="cal-mode-embed-btn"
                                         data-cal-mode="embed" title="Any public calendar, no sign-in needed">
@@ -513,7 +518,29 @@
                             </div>
                         </div>
 
-                        <!-- My Calendar (after Google sign-in) -->
+                        <!-- First visit: pick a calendar -->
+                        <div class="cal-choice" id="cal-choice" style="display: none;">
+                            <h3>Which calendar do you want to use?</h3>
+                            <p>You can switch at any time with the buttons above.</p>
+                            <div class="cal-choice-options">
+                                <button type="button" class="cal-choice-option" id="cal-choice-local-btn">
+                                    <i class="bx bx-calendar"></i>
+                                    <strong>Use Zen Space calendar</strong>
+                                    <span>Add your own events. No sign-in, saved in this browser only.</span>
+                                </button>
+                                <button type="button" class="cal-choice-option" id="cal-choice-google-btn">
+                                    <i class="bxl bx-google"></i>
+                                    <strong>Sign in with Google</strong>
+                                    <span>See your Google Calendar here. View only.</span>
+                                </button>
+                            </div>
+                            <div class="cal-legal-links">
+                                <a href="privacy.html">Privacy</a>
+                                <a href="terms.html">Terms</a>
+                            </div>
+                        </div>
+
+                        <!-- Month and events: Zen Space calendar, or Google after signing in -->
                         <div class="cal-api-view" id="cal-api-view" style="display: none;">
                             <!-- Sign-in prompt -->
                             <div class="cal-no-key-banner" id="cal-no-key-banner" style="display: none;">
@@ -581,6 +608,10 @@
                                     <div class="cal-agenda-section">
                                         <div class="cal-agenda-header">
                                             <span id="cal-selected-date-label">Selected Day</span>
+                                            <button type="button" class="btn btn-primary ws-btn-sm cal-action-btn cal-add-btn"
+                                                id="cal-add-btn" title="Add an event on this day" style="display: none;">
+                                                <i class="bx bx-plus"></i> Add event
+                                            </button>
                                         </div>
                                         <div class="cal-events-list" id="cal-day-events-list">
                                             <!-- Selected day events -->
@@ -798,6 +829,69 @@
                         <div class="pm-modal-footer">
                             <button type="button" class="btn btn-secondary" id="dp-wheel-cancel-btn">Cancel</button>
                             <button type="button" class="btn btn-primary" id="dp-wheel-apply-btn">Set Time</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Add or edit a Zen Space calendar event -->
+                <div class="pm-modal-overlay" id="cal-event-modal" style="display: none;">
+                    <div class="pm-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="cal-event-heading">
+                        <div class="pm-modal-header">
+                            <h3><i class="bx bx-calendar"></i> <span id="cal-event-heading">Add event</span></h3>
+                            <button type="button" class="btn-icon ws-btn-sm" id="cal-event-close-btn" title="Close"
+                                aria-label="Close">
+                                <i class="bx bx-x"></i>
+                            </button>
+                        </div>
+                        <form id="cal-event-form" class="pm-modal-body" novalidate autocomplete="off">
+                            <div class="form-group">
+                                <label for="cal-event-title">Title</label>
+                                <input type="text" id="cal-event-title" class="fin-input" maxlength="120"
+                                    placeholder="e.g. Dentist">
+                            </div>
+                            <div class="form-group">
+                                <label for="cal-event-date">Date</label>
+                                <input type="date" id="cal-event-date" class="fin-input" min="1900-01-01" max="2999-12-31">
+                            </div>
+                            <label class="cal-event-allday"><input type="checkbox" id="cal-event-allday"> All day</label>
+                            <div class="form-row" id="cal-event-times">
+                                <div class="form-group">
+                                    <label for="cal-event-start">Starts</label>
+                                    <input type="time" id="cal-event-start" class="fin-input">
+                                </div>
+                                <div class="form-group">
+                                    <label for="cal-event-end">Ends</label>
+                                    <input type="time" id="cal-event-end" class="fin-input">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="cal-event-note">Note (optional)</label>
+                                <textarea id="cal-event-note" class="fin-input clm-textarea clm-textarea-sm" rows="2"
+                                    maxlength="1000"></textarea>
+                            </div>
+                            <p class="cal-event-error" id="cal-event-error" role="alert" hidden></p>
+                            <div class="pm-modal-footer">
+                                <button type="button" class="btn btn-secondary text-danger" id="cal-event-delete-btn">Delete</button>
+                                <button type="button" class="btn btn-secondary" id="cal-event-cancel-btn">Cancel</button>
+                                <button type="submit" class="btn btn-primary">Save</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Asked before deleting a calendar event -->
+                <div class="pm-modal-overlay" id="cal-delete-modal" style="display: none;">
+                    <div class="pm-modal-dialog dp-overlap-dialog" role="alertdialog" aria-modal="true"
+                        aria-labelledby="cal-delete-title" aria-describedby="cal-delete-text">
+                        <div class="pm-modal-header">
+                            <h3 id="cal-delete-title">Delete this event?</h3>
+                        </div>
+                        <div class="dp-overlap-body">
+                            <p id="cal-delete-text"></p>
+                        </div>
+                        <div class="pm-modal-footer">
+                            <button type="button" class="btn btn-secondary" id="cal-delete-cancel-btn">Cancel</button>
+                            <button type="button" class="btn btn-primary" id="cal-delete-yes-btn">Yes, delete</button>
                         </div>
                     </div>
                 </div>

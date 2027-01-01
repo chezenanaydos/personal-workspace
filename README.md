@@ -1,6 +1,8 @@
 # Zen Space
 
-A personal workspace that keeps your plans, notes and projects on one website. It runs in the browser and needs no account.
+A personal workspace that keeps your plans, notes and clients on one website. It runs in the browser and needs no account.
+
+**[Open Zen Space](https://personal-workspace-psi.vercel.app/)**
 
 **Work in progress.** This is not the final look of the website. Feedback is welcome: https://tellonym.me/chezen/afask
 
@@ -10,17 +12,26 @@ A personal workspace that keeps your plans, notes and projects on one website. I
 |---|---|
 | Dashboard | A quick look at your day, money and deadlines. Click the Zen Space logo to open it. |
 | Workspace | Kanban board, notes and task schedule |
-| Calendar | Shows your Google Calendar |
-| Project Manager | Keeps track of your projects |
+| Calendar | Add your own events, or view your Google Calendar or any public one |
 | Client Manager | Client details, requests and due dates |
-| Day Planner | Time blocks, top 3 priorities and habits |
+| Day Planner | Time blocks, saved templates, and tasks from your Kanban board |
 | Workflow | A canvas for mapping out steps and decisions |
 | Diaries | A notebook for ideas and stories |
 | Typing Test | Typing speed and accuracy |
 | Finance | Income, expenses and balance |
 | Other Links | Your saved links |
+| Connectors | Coming soon |
 
-There is also a timer, and a light and dark mode.
+### Dynamic Island
+
+A small bar at the top of every page with:
+
+- Timer, Pomodoro and Stopwatch, with alarm sounds
+- Notifications for finished timers, Day Planner blocks, calendar events and client deadlines
+- Today's plan
+- A clipboard for text, links and images
+
+There is also a light and dark mode.
 
 ## Run it on your computer
 
@@ -36,7 +47,11 @@ Open http://localhost:3000 in your browser.
 
 What you save stays in your own browser. This project has no database and does not send your entries to its author. The page does contact Google (fonts, sign-in and Calendar) and Boxicons (icons) when it loads.
 
+Connecting Google Calendar is optional. Zen Space can only view your Google Calendar, never change it, and you can disconnect at any time.
+
 Clearing your browser data deletes everything, so use **Settings > Export Backup** to keep a copy. Backup files are not encrypted and can include your Google Calendar settings, so keep them private.
+
+Read the [Privacy Policy](https://personal-workspace-psi.vercel.app/privacy.html) and [Terms of Service](https://personal-workspace-psi.vercel.app/terms.html).
 
 ## License
 
