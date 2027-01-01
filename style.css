@@ -3576,13 +3576,6 @@ body.is-dragging-active * {
     box-shadow: 0 0 0 3px var(--color-primary-light);
 }
 
-.ws-cal-hint {
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
-    margin-top: 0.45rem;
-    line-height: 1.4;
-}
-
 .ws-calendar-frame-wrap {
     flex: 1;
     width: 100%;
@@ -3660,39 +3653,6 @@ body.is-dragging-active * {
     box-shadow: var(--shadow-sm);
 }
 
-/* Upgraded Config Panel */
-.cal-config-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.75rem;
-}
-
-.cal-config-field label {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    margin-bottom: 0.35rem;
-}
-
-.cal-key-input-wrap {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-}
-
-.cal-config-footer {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-top: 0.65rem;
-}
-
-.cal-config-footer .ws-cal-hint {
-    margin-top: 0;
-    flex: 1;
-}
-
 .cal-config-btns {
     display: flex;
     align-items: center;
@@ -3701,7 +3661,6 @@ body.is-dragging-active * {
 }
 
 .cal-action-btn,
-.cal-open-setup-btn,
 .cal-today-btn {
     width: auto;
     height: auto;
@@ -3924,43 +3883,6 @@ body.is-dragging-active * {
     font-size: 0.62rem;
     color: var(--color-text-dim);
     padding-left: 2px;
-}
-
-.cal-file-warn {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.55rem 0.8rem;
-    margin-bottom: 0.65rem;
-    border-radius: var(--radius-sm);
-    background: rgba(217, 119, 6, 0.12);
-    border: 1px solid rgba(217, 119, 6, 0.35);
-    color: var(--color-text-main);
-    font-size: 0.74rem;
-    line-height: 1.45;
-}
-
-.cal-file-warn i {
-    font-size: 1.1rem;
-    color: var(--color-accent-amber);
-    flex-shrink: 0;
-}
-
-.cal-badge-rec {
-    font-size: 0.65rem;
-    font-weight: 600;
-    padding: 0.1rem 0.45rem;
-    border-radius: var(--radius-full);
-    background: var(--color-primary-light);
-    color: var(--color-primary);
-    margin-left: 0.35rem;
-}
-
-.cal-oauth-box {
-    display: flex;
-    gap: 0.75rem;
-    padding-bottom: 0.65rem;
-    border-bottom: 1px solid var(--color-border);
 }
 
 /* Multi-Calendar Picker */
@@ -6292,19 +6214,42 @@ a.nav-logo {
         height: 650px;
     }
 
+    .ws-calendar-card .ws-card-header,
+    .ws-calendar-card .ws-header-actions {
+        flex-wrap: wrap;
+        max-width: 100%;
+    }
+
     .ws-cal-input-group {
         flex-direction: column;
         align-items: stretch;
     }
 
-    .cal-config-grid,
     .cal-api-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
-    .cal-config-footer {
-        flex-direction: column;
-        align-items: stretch;
+    /* My Calendar: let the card grow so the month and the event list never overlap */
+    .ws-calendar-card:has(> .cal-api-view:not([style*="none"])) {
+        height: auto;
+    }
+
+    .cal-api-layout,
+    .cal-grid-panel,
+    .cal-agenda-panel {
+        height: auto;
+        max-height: none;
+        overflow: visible;
+    }
+
+    .cal-weekdays,
+    .cal-grid-days {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+
+    .cal-month-toolbar {
+        flex-wrap: wrap;
+        gap: 0.5rem;
     }
 }
 

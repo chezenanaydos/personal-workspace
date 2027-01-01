@@ -452,33 +452,36 @@
 
 
                 <!-- =============================================
-                     CALENDAR SECTION (Google Calendar + API Key)
+                     CALENDAR SECTION (Google sign-in + public calendar)
                      ============================================= -->
                 <section id="calendar" class="ws-section" style="display: none;">
                     <div class="ws-card ws-calendar-card">
                         <div class="ws-card-header">
                             <div class="ws-header-group">
                                 <span class="ws-card-title"><i class="bx bx-calendar"></i> Google Calendar</span>
-                                <span class="cal-status-pill" id="cal-status-pill">Embed Mode</span>
+                                <span class="cal-status-pill" id="cal-status-pill">Not connected</span>
                             </div>
                             <div class="ws-header-actions">
                                 <div class="cal-mode-switch" role="group" aria-label="Calendar view mode">
-                                    <button type="button" class="cal-mode-btn" id="cal-mode-api-btn" data-cal-mode="api"
-                                        title="Custom calendar powered by your Google API Key">
-                                        <i class="bx bx-key"></i> <span>API View</span>
+                                    <button type="button" class="cal-mode-btn active" id="cal-mode-api-btn"
+                                        data-cal-mode="api" title="Your own Google calendars">
+                                        <i class="bx bx-calendar"></i> <span>My Calendar</span>
                                     </button>
-                                    <button type="button" class="cal-mode-btn active" id="cal-mode-embed-btn"
-                                        data-cal-mode="embed" title="Standard Google Calendar Embed">
-                                        <i class="bx bx-window-alt"></i> <span>Embed</span>
+                                    <button type="button" class="cal-mode-btn" id="cal-mode-embed-btn"
+                                        data-cal-mode="embed" title="Any public calendar, no sign-in needed">
+                                        <i class="bx bx-globe"></i> <span>Public</span>
                                     </button>
                                 </div>
+                                <button type="button" class="btn btn-secondary ws-btn-sm cal-action-btn"
+                                    id="cal-oauth-signout-btn" title="Disconnect your Google account"
+                                    style="display: none;">Disconnect</button>
                                 <button type="button" class="btn-icon ws-btn-sm" id="cal-refresh-btn"
-                                    title="Refresh API events" aria-label="Refresh events" style="display: none;">
+                                    title="Refresh events" aria-label="Refresh events" style="display: none;">
                                     <i class="bx bx-rotate-cw"></i>
                                 </button>
                                 <button type="button" class="btn-icon ws-btn-sm" id="cal-config-btn"
-                                    title="API Key &amp; Calendar Settings"
-                                    aria-label="Configure Calendar API Key and ID">
+                                    title="Choose a public calendar" aria-label="Choose a public calendar"
+                                    style="display: none;">
                                     <i class="bx bx-cog"></i>
                                 </button>
                                 <a id="cal-external-link" href="https://calendar.google.com" target="_blank"
@@ -489,101 +492,40 @@
                             </div>
                         </div>
 
-                        <!-- Config Panel: OAuth Client ID (Personal Calendars) + API Key / Embed URL -->
+                        <!-- Public calendar link -->
                         <div class="ws-calendar-config" id="cal-config-panel" style="display: none;">
                             <div class="ws-cal-config-inner">
-                                <div class="cal-file-warn" id="cal-file-protocol-warn" style="display: none;">
-                                    <i class="bx bx-error"></i>
-                                    <span>You are opening this file directly (<code>file://</code>). Google OAuth
-                                        requires running over HTTP — start the local server with
-                                        <code>node personal-workspace/server.js</code> and open
-                                        <strong>http://localhost:3000</strong>.</span>
-                                </div>
-
-                                <!-- OAuth 2.0 Section (Personal & Private Calendars) -->
-                                <div class="cal-oauth-box">
-                                    <div class="cal-config-field" style="flex: 1;">
-                                        <label for="cal-oauth-client-id-input"><i class="bxl bx-google"></i> Google
-                                            OAuth Client ID <span class="cal-badge-rec">Recommended — Private &amp;
-                                                Personal</span></label>
-                                        <div class="cal-key-input-wrap">
-                                            <input type="text" id="cal-oauth-client-id-input" class="ws-cal-text-input"
-                                                placeholder="1234567890-abcdefg.apps.googleusercontent.com"
-                                                autocomplete="off">
-                                            <button type="button" class="btn btn-primary ws-btn-sm cal-action-btn"
-                                                id="cal-oauth-signin-btn">
-                                                <i class="bxl bx-google"></i> Save &amp; Sign In
-                                            </button>
-                                            <button type="button" class="btn btn-secondary ws-btn-sm cal-action-btn"
-                                                id="cal-oauth-signout-btn" style="display: none;">
-                                                <i class="bx bx-log-out"></i> Sign Out
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="cal-config-grid" style="margin-top: 0.65rem;">
-                                    <div class="cal-config-field">
-                                        <label for="cal-api-key-input"><i class="bx bx-key"></i> API Key (Optional —
-                                            Public Calendars only)</label>
-                                        <div class="cal-key-input-wrap">
-                                            <input type="password" id="cal-api-key-input" class="ws-cal-text-input"
-                                                placeholder="AIzaSy... (optional fallback for public calendars)"
-                                                autocomplete="off">
-                                            <button type="button" class="btn-icon ws-btn-sm" id="cal-key-toggle-btn"
-                                                title="Show/Hide API Key" aria-label="Toggle API Key visibility">
-                                                <i class="bx bx-show"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <div class="cal-config-field">
-                                        <label for="cal-url-input"><i class="bx bx-id-card"></i> Calendar ID / Embed URL
-                                            (Optional)</label>
-                                        <input type="text" id="cal-url-input" class="ws-cal-text-input"
-                                            placeholder="e.g. your_email@gmail.com or embed link">
-                                    </div>
-                                </div>
-                                <div class="cal-config-footer">
-                                    <p class="ws-cal-hint">
-                                        <strong>OAuth Setup:</strong> In Google Cloud Console → <em>Credentials</em> →
-                                        create an <em>OAuth client ID (Web application)</em>, add <code
-                                            id="cal-origin-hint">http://localhost:3000</code> to <em>Authorized
-                                            JavaScript origins</em>, and add your Gmail under <em>Audience → Test
-                                            users</em>.
-                                    </p>
+                                <label for="cal-url-input">Public calendar link or ID</label>
+                                <div class="ws-cal-input-group">
+                                    <input type="text" id="cal-url-input" class="ws-cal-text-input"
+                                        placeholder="Paste a public Google Calendar link" autocomplete="off">
                                     <div class="cal-config-btns">
                                         <button type="button" class="btn btn-primary ws-btn-sm cal-action-btn"
                                             id="cal-save-btn">
-                                            <i class="bx bx-check"></i> Save Settings
+                                            <i class="bx bx-check"></i> Save
                                         </button>
                                         <button type="button" class="btn btn-secondary ws-btn-sm cal-action-btn"
-                                            id="cal-reset-btn">
-                                            <i class="bx bx-reset"></i> Reset All
+                                            id="cal-reset-btn" title="Go back to the holiday calendar">
+                                            <i class="bx bx-undo"></i> Reset
                                         </button>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Native API / OAuth Calendar View -->
+                        <!-- My Calendar (after Google sign-in) -->
                         <div class="cal-api-view" id="cal-api-view" style="display: none;">
-                            <!-- Empty/Missing Auth Prompt -->
+                            <!-- Sign-in prompt -->
                             <div class="cal-no-key-banner" id="cal-no-key-banner" style="display: none;">
                                 <div class="cal-no-key-content">
-                                    <i class="bxl bx-google" id="cal-banner-icon"></i>
-                                    <h3 id="cal-banner-title">Connect Your Google Calendar</h3>
-                                    <p id="cal-banner-desc">Add your Google OAuth Client ID and sign in to view all of
-                                        your personal and shared calendars.</p>
-                                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center;">
-                                        <button type="button" class="btn btn-primary ws-btn-sm cal-open-setup-btn"
-                                            id="cal-banner-signin-btn" style="display: none;">
-                                            <i class="bxl bx-google"></i> Sign in with Google
-                                        </button>
-                                        <button type="button" class="btn btn-primary ws-btn-sm cal-open-setup-btn"
-                                            id="cal-open-setup-btn">
-                                            <i class="bx bx-cog"></i> Open Calendar Settings
-                                        </button>
-                                    </div>
+                                    <i class="bxl bx-google"></i>
+                                    <h3 id="cal-banner-title">Connect your Google Calendar</h3>
+                                    <p id="cal-banner-desc">Sign in to see your events here. Zen Space can only view your
+                                        calendar, never change it.</p>
+                                    <button type="button" class="btn btn-primary ws-btn-sm cal-action-btn"
+                                        id="cal-banner-signin-btn">
+                                        <i class="bxl bx-google"></i> Sign in with Google
+                                    </button>
                                 </div>
                             </div>
 
@@ -621,7 +563,7 @@
                                 </div>
 
                                 <aside class="cal-agenda-panel">
-                                    <!-- Multi-Calendar Picker (shown when signed in via OAuth) -->
+                                    <!-- Multi-Calendar Picker (shown when signed in) -->
                                     <div class="cal-picker-section" id="cal-picker-section" style="display: none;">
                                         <div class="cal-agenda-header" style="margin-bottom: 0.35rem;">
                                             <span><i class="bx bx-layer"></i> My Calendars</span>
@@ -654,7 +596,7 @@
                         </div>
 
                         <!-- Calendar iframe container (Embed View) -->
-                        <div class="ws-calendar-frame-wrap" id="cal-embed-wrap">
+                        <div class="ws-calendar-frame-wrap" id="cal-embed-wrap" style="display: none;">
                             <iframe id="google-calendar-iframe"
                                 src="https://calendar.google.com/calendar/embed?src=en.philippines%23holiday%40group.v.calendar.google.com&ctz=Asia%2FManila&showTitle=0&showNav=1&showDate=1&showPrint=0&showTabs=1&showCalendars=0"
                                 frameborder="0" scrolling="no" aria-label="Google Calendar">

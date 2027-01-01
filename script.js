@@ -22,10 +22,8 @@ document.addEventListener('DOMContentLoaded', () => {
         'ws-clock-12h',
         'zen_day_planner_data',
         'zen_custom_google_cal',
-        'zen_cal_api_key',
         'zen_cal_id',
         'zen_cal_mode',
-        'zen_cal_oauth_client_id',
         'zen_cal_selected_ids',
         'zen_active_section',
         'zen_sidebar_collapsed',
@@ -4119,17 +4117,11 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(updateScheduleClock, 1000);
 
     /* =========================================================
-       6. GOOGLE CALENDAR COMPONENT (OAuth Client ID + API Key + Embed)
+       6. GOOGLE CALENDAR (Google sign-in, or a public calendar)
        ========================================================= */
     const calConfigBtn        = document.getElementById('cal-config-btn');
     const calConfigPanel      = document.getElementById('cal-config-panel');
-    const calFileWarn         = document.getElementById('cal-file-protocol-warn');
-    const calOriginHint       = document.getElementById('cal-origin-hint');
-    const calOAuthClientInput = document.getElementById('cal-oauth-client-id-input');
-    const calOAuthSignInBtn   = document.getElementById('cal-oauth-signin-btn');
     const calOAuthSignOutBtn  = document.getElementById('cal-oauth-signout-btn');
-    const calApiKeyInput      = document.getElementById('cal-api-key-input');
-    const calKeyToggleBtn     = document.getElementById('cal-key-toggle-btn');
     const calUrlInput         = document.getElementById('cal-url-input');
     const calSaveBtn          = document.getElementById('cal-save-btn');
     const calResetBtn         = document.getElementById('cal-reset-btn');
@@ -4141,7 +4133,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const calBannerTitle      = document.getElementById('cal-banner-title');
     const calBannerDesc       = document.getElementById('cal-banner-desc');
     const calBannerSignInBtn  = document.getElementById('cal-banner-signin-btn');
-    const calOpenSetupBtn     = document.getElementById('cal-open-setup-btn');
     const calApiFeedback      = document.getElementById('cal-api-feedback');
     const calStatusPill       = document.getElementById('cal-status-pill');
     const calModeApiBtn       = document.getElementById('cal-mode-api-btn');
@@ -4159,14 +4150,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const calDayEventsList    = document.getElementById('cal-day-events-list');
     const calUpcomingList     = document.getElementById('cal-upcoming-list');
 
-    const DEFAULT_CAL_ID  = 'en.philippines#holiday@group.v.calendar.google.com';
     const DEFAULT_CAL_URL = 'https://calendar.google.com/calendar/embed?src=en.philippines%23holiday%40group.v.calendar.google.com&ctz=Asia%2FManila&showTitle=0&showNav=1&showDate=1&showPrint=0&showTabs=1&showCalendars=0';
+    // Identifies Zen Space to Google. This is public by design: it is not a password.
+    const GOOGLE_CLIENT_ID = '551967148056-8n29nt3sj1b8ecqpv2vcdkuesjbqldip.apps.googleusercontent.com';
     const OAUTH_SCOPE     = 'https://www.googleapis.com/auth/calendar.readonly';
 
-    let calOAuthClientId = safeGet('zen_cal_oauth_client_id', '');
-    let calApiKey        = safeGet('zen_cal_api_key', '');
     let calId            = safeGet('zen_cal_id', '');
-    let calMode          = safeGet('zen_cal_mode', (calOAuthClientId || calApiKey) ? 'api' : 'embed');
+    let calMode          = safeGet('zen_cal_mode', 'api');
 
     let oauthToken       = safeGet('zen_cal_oauth_token', '');
     let oauthExpiresAt   = Number(safeGet('zen_cal_oauth_expires', '0')) || 0;
@@ -4177,13 +4167,6 @@ document.addEventListener('DOMContentLoaded', () => {
     calViewDate.setDate(1);
     let calSelectedYMD   = toYMD(new Date());
     let calFetchedEvents = [];
-
-    if (calFileWarn && window.location.protocol === 'file:') {
-        calFileWarn.style.display = 'flex';
-    }
-    if (calOriginHint && window.location.protocol.startsWith('http')) {
-        calOriginHint.textContent = window.location.origin;
-    }
 
     function hasValidOAuthToken() {
         return Boolean(oauthToken && Date.now() < (oauthExpiresAt - 30000));
@@ -4201,8 +4184,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateOAuthButtons() {
         const signedIn = hasValidOAuthToken();
+        if (calRefreshBtn) calRefreshBtn.style.display = signedIn && calMode === 'api' ? 'inline-flex' : 'none';
         if (calOAuthSignOutBtn) {
-            calOAuthSignOutBtn.style.display = signedIn ? 'inline-flex' : 'none';
+            calOAuthSignOutBtn.style.display = signedIn && calMode === 'api' ? 'inline-flex' : 'none';
         }
     }
 
@@ -4260,7 +4244,7 @@ document.addEventListener('DOMContentLoaded', () => {
             calApiFeedback.className = 'cal-api-feedback';
             return;
         }
-        const icon = type === 'error' ? 'bx-error-circle' : 'bx-loader-alt bx-spin';
+        const icon = type === 'error' ? 'bx-alert-circle' : 'bx-loader-dots';
         calApiFeedback.className = `cal-api-feedback is-${type}`;
         calApiFeedback.innerHTML = `<i class="bx ${icon}"></i> <span>${esc(message)}</span>`;
         calApiFeedback.style.display = 'flex';
@@ -4313,7 +4297,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const borderStyle = ev._calColor ? `style="border-left-color: ${esc(ev._calColor)};"` : '';
         const calTag = ev._calName ? `<span class="cal-event-cal-tag">${esc(ev._calName)}</span>` : '';
         const linkHtml = ev.htmlLink
-            ? `<a href="${esc(ev.htmlLink)}" target="_blank" rel="noopener noreferrer" title="Open in Google Calendar"><i class="bx bx-link-external"></i></a>`
+            ? `<a href="${esc(ev.htmlLink)}" target="_blank" rel="noopener noreferrer" title="Open in Google Calendar"><i class="bx bx-arrow-out-up-right-square"></i></a>`
             : '';
         const locHtml = ev.location
             ? `<div class="cal-event-meta"><i class="bx bx-map"></i> <span>${esc(ev.location)}</span></div>`
@@ -4458,85 +4442,74 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function showAuthBanner(mode) {
+    // expired: they were connected before, and Google's access ran out (after about an hour)
+    function showSignIn(expired = false) {
         if (calNoKeyBanner) calNoKeyBanner.style.display = 'flex';
         if (calApiLayout) calApiLayout.style.display = 'none';
-
-        if (mode === 'signin') {
-            if (calBannerTitle) calBannerTitle.textContent = 'Sign in to View Your Google Calendars';
-            if (calBannerDesc) {
-                calBannerDesc.textContent = window.location.protocol === 'file:'
-                    ? 'Open Zen Space via http://localhost:3000 (node personal-workspace/server.js), then click Sign in with Google.'
-                    : 'Your OAuth Client ID is saved. Click below to authorize read-only access to your private & shared calendars.';
-            }
-            if (calBannerSignInBtn) calBannerSignInBtn.style.display = 'inline-flex';
-            setCalStatus('Sign-In Needed', '');
-        } else {
-            if (calBannerTitle) calBannerTitle.textContent = 'Connect Your Google Calendar';
-            if (calBannerDesc) calBannerDesc.textContent = 'Add your Google OAuth Client ID to sign in and view all of your personal and shared calendars.';
-            if (calBannerSignInBtn) calBannerSignInBtn.style.display = 'none';
-            setCalStatus('Setup Needed', '');
+        if (calBannerTitle) calBannerTitle.textContent = expired ? 'Sign in again' : 'Connect your Google Calendar';
+        if (calBannerDesc) {
+            calBannerDesc.textContent = expired
+                ? 'Google ends the connection after about an hour. Sign in again to see your events.'
+                : 'Sign in to see your events here. Zen Space can only view your calendar, never change it.';
         }
+        showCalFeedback('', '');
+        setCalStatus('Not connected', '');
     }
 
-    function startGoogleOAuthSignIn() {
-        const clientIdInputVal = calOAuthClientInput ? calOAuthClientInput.value.trim() : '';
-        const targetClientId = clientIdInputVal || calOAuthClientId;
-
-        if (!targetClientId) {
-            alert('Please paste your Google OAuth Client ID first.');
-            if (calConfigPanel) calConfigPanel.style.display = 'block';
-            if (calOAuthClientInput) calOAuthClientInput.focus();
-            return;
-        }
-
+    function startGoogleSignIn() {
         if (window.location.protocol === 'file:') {
-            alert('Google OAuth cannot run from a file:// URL.\n\nPlease run "node personal-workspace/server.js" in your terminal and open http://localhost:3000 in your browser.');
+            showCalFeedback('Google sign-in only works on the website, not when the file is opened directly.', 'error');
             return;
         }
-
         if (!window.google || !google.accounts || !google.accounts.oauth2) {
-            alert('Google Sign-In library is still loading or blocked. Check your internet connection and try again.');
+            showCalFeedback('Google sign-in has not loaded yet. Check your internet connection or ad blocker, then try again.', 'error');
             return;
         }
 
-        calOAuthClientId = targetClientId;
-        safeSet('zen_cal_oauth_client_id', calOAuthClientId);
+        showCalFeedback('', '');
+        const wasConnected = Boolean(oauthToken);
 
         try {
             const client = google.accounts.oauth2.initTokenClient({
-                client_id: calOAuthClientId,
+                client_id: GOOGLE_CLIENT_ID,
                 scope: OAUTH_SCOPE,
-                callback: (tokenResponse) => {
-                    if (tokenResponse && tokenResponse.error) {
-                        showCalFeedback(`Google Sign-In error: ${tokenResponse.error_description || tokenResponse.error}`, 'error');
-                        setCalStatus('Auth Error', 'is-error');
+                callback: (response) => {
+                    if (!response || response.error || !response.access_token) {
+                        showCalFeedback(response && response.error === 'access_denied'
+                            ? 'Your calendar was not connected because access was not allowed.'
+                            : 'Google could not sign you in. Please try again.', 'error');
                         return;
                     }
-                    if (tokenResponse && tokenResponse.access_token) {
-                        oauthToken = tokenResponse.access_token;
-                        const ttlSec = Number(tokenResponse.expires_in) || 3500;
-                        oauthExpiresAt = Date.now() + ttlSec * 1000;
-                        safeSet('zen_cal_oauth_token', oauthToken);
-                        safeSet('zen_cal_oauth_expires', String(oauthExpiresAt));
-                        updateOAuthButtons();
-                        if (calConfigPanel) calConfigPanel.style.display = 'none';
-                        calUserCalendars = [];
-                        applyCalendarMode('api', true);
+                    // People can untick the calendar permission on Google's screen
+                    if (!google.accounts.oauth2.hasGrantedAllScopes(response, OAUTH_SCOPE)) {
+                        showCalFeedback('Zen Space needs permission to view your calendar. Sign in again and tick the calendar box.', 'error');
+                        return;
                     }
+                    oauthToken = response.access_token;
+                    oauthExpiresAt = Date.now() + (Number(response.expires_in) || 3500) * 1000;
+                    safeSet('zen_cal_oauth_token', oauthToken);
+                    safeSet('zen_cal_oauth_expires', String(oauthExpiresAt));
+                    calUserCalendars = [];
+                    applyCalendarMode('api', true);
+                },
+                error_callback: (err) => {
+                    showCalFeedback(err && err.type === 'popup_failed_to_open'
+                        ? 'Your browser blocked the Google window. Allow pop-ups for this site, then try again.'
+                        : 'The Google window was closed before you finished signing in.', 'error');
                 }
             });
 
-            client.requestAccessToken({ prompt: hasValidOAuthToken() ? '' : 'select_account' });
+            client.requestAccessToken({ prompt: wasConnected ? '' : 'select_account' });
         } catch (err) {
-            showCalFeedback(`Could not start Google OAuth: ${err.message || err}`, 'error');
+            showCalFeedback('Google could not sign you in. Please try again.', 'error');
         }
     }
 
-    async function fetchOAuthCalendarsAndEvents(forceListRefresh = false) {
+    async function fetchGoogleCalendarEvents(forceListRefresh = false) {
+        updateOAuthButtons();
+
         if (!hasValidOAuthToken()) {
-            showCalFeedback('', '');
-            showAuthBanner('signin');
+            showSignIn(Boolean(oauthToken));
             return;
         }
 
@@ -4554,21 +4527,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (listRes.status === 401) {
                     clearOAuthToken();
-                    showCalFeedback('Your Google session expired. Click Sign in with Google to reconnect.', 'error');
-                    showAuthBanner('signin');
+                    showSignIn(true);
                     return;
                 }
 
                 if (!listRes.ok) {
                     const msg = (listData && listData.error && listData.error.message) || `HTTP ${listRes.status}`;
                     showCalFeedback(`Could not load calendars: ${msg}`, 'error');
-                    setCalStatus('OAuth Error', 'is-error');
+                    setCalStatus('Error', 'is-error');
                     return;
                 }
 
                 calUserCalendars = Array.isArray(listData.items) ? listData.items : [];
 
-                if (!Array.isArray(calSelectedIds)) {
+                // First time, or a different Google account: start with its main calendars
+                const noneMatch = Array.isArray(calSelectedIds) && calSelectedIds.length > 0
+                    && !calUserCalendars.some(c => calSelectedIds.includes(c.id));
+                if (!Array.isArray(calSelectedIds) || noneMatch) {
                     calSelectedIds = calUserCalendars
                         .filter(c => c.primary || c.selected)
                         .map(c => c.id);
@@ -4585,7 +4560,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (activeCalendars.length === 0) {
                 calFetchedEvents = [];
                 showCalFeedback('', '');
-                setCalStatus('OAuth: 0 Selected', 'is-connected');
+                setCalStatus('Connected', 'is-connected');
                 renderApiCalendarGrid();
                 return;
             }
@@ -4620,83 +4595,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
             calFetchedEvents = merged;
             showCalFeedback('', '');
-            setCalStatus(`Google Connected (${activeCalendars.length})`, 'is-connected');
+            setCalStatus('Connected', 'is-connected');
             renderApiCalendarGrid();
         } catch (err) {
             if (err && err.message === 'AUTH_EXPIRED') {
                 clearOAuthToken();
-                showCalFeedback('Your Google session expired. Click Sign in with Google to reconnect.', 'error');
-                showAuthBanner('signin');
+                showSignIn(true);
                 return;
             }
             calFetchedEvents = [];
             renderApiCalendarGrid();
             showCalFeedback('Network error loading Google Calendar events.', 'error');
-            setCalStatus('Offline / Error', 'is-error');
-        }
-    }
-
-    async function fetchGoogleCalendarEvents(forceListRefresh = false) {
-        updateOAuthButtons();
-
-        if (calOAuthClientId) {
-            await fetchOAuthCalendarsAndEvents(forceListRefresh);
-            return;
-        }
-
-        if (calPickerSection) calPickerSection.style.display = 'none';
-
-        if (!calApiKey) {
-            showCalFeedback('', '');
-            showAuthBanner('setup');
-            return;
-        }
-
-        if (calNoKeyBanner) calNoKeyBanner.style.display = 'none';
-        if (calApiLayout) calApiLayout.style.display = 'grid';
-
-        const activeCalId = calId || DEFAULT_CAL_ID;
-        const year = calViewDate.getFullYear();
-        const month = calViewDate.getMonth();
-        const timeMin = new Date(year, month, -6, 0, 0, 0).toISOString();
-        const timeMax = new Date(year, month + 1, 7, 23, 59, 59).toISOString();
-
-        const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(activeCalId)}/events`
-            + `?key=${encodeURIComponent(calApiKey)}`
-            + `&timeMin=${encodeURIComponent(timeMin)}`
-            + `&timeMax=${encodeURIComponent(timeMax)}`
-            + `&singleEvents=true&orderBy=startTime&maxResults=250`;
-
-        showCalFeedback('Loading events from Google Calendar API...', 'loading');
-        renderApiCalendarGrid();
-
-        try {
-            const res = await fetch(endpoint);
-            const data = await res.json();
-
-            if (!res.ok) {
-                const apiMsg = (data && data.error && data.error.message) ? data.error.message : `HTTP ${res.status}`;
-                let friendly = `Google API Error (${res.status}): ${apiMsg}`;
-                if (res.status === 404) {
-                    friendly = `Calendar not found or private (404). For private calendars, add an OAuth Client ID above and Sign in with Google.`;
-                } else if (res.status === 400 || res.status === 403) {
-                    friendly = `API Key rejected (${res.status}): ${apiMsg}. Check Google Calendar API & key restrictions in Google Cloud Console.`;
-                }
-                calFetchedEvents = [];
-                renderApiCalendarGrid();
-                showCalFeedback(friendly, 'error');
-                setCalStatus('API Error', 'is-error');
-                return;
-            }
-
-            calFetchedEvents = Array.isArray(data.items) ? data.items : [];
-            showCalFeedback('', '');
-            setCalStatus(data.summary ? `API: ${data.summary}` : 'API Connected', 'is-connected');
-            renderApiCalendarGrid();
-        } catch (err) {
-            calFetchedEvents = [];
-            renderApiCalendarGrid();
-            showCalFeedback('Network error connecting to Google Calendar API. Check your internet connection.', 'error');
             setCalStatus('Offline / Error', 'is-error');
         }
     }
@@ -4711,13 +4620,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (calMode === 'api') {
             if (calEmbedWrap) calEmbedWrap.style.display = 'none';
             if (calApiView) calApiView.style.display = 'flex';
-            if (calRefreshBtn) calRefreshBtn.style.display = (calOAuthClientId || calApiKey) ? 'inline-flex' : 'none';
+            if (calConfigBtn) calConfigBtn.style.display = 'none';
+            if (calConfigPanel) calConfigPanel.style.display = 'none';
             fetchGoogleCalendarEvents(false);
         } else {
             if (calApiView) calApiView.style.display = 'none';
             if (calEmbedWrap) calEmbedWrap.style.display = 'block';
-            if (calRefreshBtn) calRefreshBtn.style.display = 'none';
-            setCalStatus(calId ? 'Embed: Custom' : 'Embed Mode', '');
+            if (calConfigBtn) calConfigBtn.style.display = 'inline-flex';
+            updateOAuthButtons();
+            setCalStatus('Public calendar', '');
         }
     }
 
@@ -4726,11 +4637,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (calIframe) {
             calIframe.src = savedUrl || DEFAULT_CAL_URL;
         }
-        if (calOAuthClientInput) calOAuthClientInput.value = calOAuthClientId || '';
-        if (calApiKeyInput) calApiKeyInput.value = calApiKey || '';
         if (calUrlInput) calUrlInput.value = calId || savedUrl || '';
-
-        updateOAuthButtons();
         applyCalendarMode(calMode, false);
     }
 
@@ -4738,19 +4645,11 @@ document.addEventListener('DOMContentLoaded', () => {
         calConfigBtn.addEventListener('click', () => {
             const isHidden = calConfigPanel.style.display === 'none';
             calConfigPanel.style.display = isHidden ? 'block' : 'none';
-            if (isHidden && calOAuthClientInput) calOAuthClientInput.focus();
+            if (isHidden && calUrlInput) calUrlInput.focus();
         });
     }
 
-    if (calOpenSetupBtn && calConfigPanel) {
-        calOpenSetupBtn.addEventListener('click', () => {
-            calConfigPanel.style.display = 'block';
-            if (calOAuthClientInput) calOAuthClientInput.focus();
-        });
-    }
-
-    if (calOAuthSignInBtn) calOAuthSignInBtn.addEventListener('click', startGoogleOAuthSignIn);
-    if (calBannerSignInBtn) calBannerSignInBtn.addEventListener('click', startGoogleOAuthSignIn);
+    if (calBannerSignInBtn) calBannerSignInBtn.addEventListener('click', startGoogleSignIn);
 
     if (calOAuthSignOutBtn) {
         calOAuthSignOutBtn.addEventListener('click', () => {
@@ -4758,19 +4657,14 @@ document.addEventListener('DOMContentLoaded', () => {
             clearOAuthToken();
             calUserCalendars = [];
             calFetchedEvents = [];
+            calSelectedIds = null;
+            try { localStorage.removeItem('zen_cal_selected_ids'); } catch (e) {}
+            renderCalendarPicker();
+            renderApiCalendarGrid();
             if (tokenToRevoke && window.google && google.accounts && google.accounts.oauth2) {
                 try { google.accounts.oauth2.revoke(tokenToRevoke, () => {}); } catch (e) {}
             }
             fetchGoogleCalendarEvents(false);
-        });
-    }
-
-    if (calKeyToggleBtn && calApiKeyInput) {
-        calKeyToggleBtn.addEventListener('click', () => {
-            const isHidden = calApiKeyInput.type === 'password';
-            calApiKeyInput.type = isHidden ? 'text' : 'password';
-            const icon = calKeyToggleBtn.querySelector('i');
-            if (icon) icon.className = isHidden ? 'bx bx-hide' : 'bx bx-show';
         });
     }
 
@@ -4803,80 +4697,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (calSaveBtn) {
         calSaveBtn.addEventListener('click', () => {
-            const oauthVal = calOAuthClientInput ? calOAuthClientInput.value.trim() : '';
-            const keyVal = calApiKeyInput ? calApiKeyInput.value.trim() : '';
-            const rawCalVal = calUrlInput ? calUrlInput.value.trim() : '';
-
-            if (!oauthVal && !keyVal && !rawCalVal) {
-                alert('Please enter an OAuth Client ID, API Key, or Calendar ID / embed URL.');
+            const link = calUrlInput ? calUrlInput.value.trim() : '';
+            if (!link) {
+                if (calUrlInput) calUrlInput.focus();
                 return;
             }
-
-            if (oauthVal !== calOAuthClientId) {
-                clearOAuthToken();
-                calUserCalendars = [];
-            }
-
-            calOAuthClientId = oauthVal;
-            if (calOAuthClientId) {
-                safeSet('zen_cal_oauth_client_id', calOAuthClientId);
-            } else {
-                try { localStorage.removeItem('zen_cal_oauth_client_id'); } catch (e) {}
-            }
-
-            calApiKey = keyVal;
-            if (calApiKey) {
-                safeSet('zen_cal_api_key', calApiKey);
-            } else {
-                try { localStorage.removeItem('zen_cal_api_key'); } catch (e) {}
-            }
-
-            const parsedCalId = extractCalendarId(rawCalVal);
-            calId = parsedCalId;
-            if (calId) {
-                safeSet('zen_cal_id', calId);
-            } else {
-                try { localStorage.removeItem('zen_cal_id'); } catch (e) {}
-            }
-
-            if (rawCalVal && calIframe) {
-                const finalUrl = buildEmbedUrl(rawCalVal);
-                calIframe.src = finalUrl;
-                safeSet('zen_custom_google_cal', finalUrl);
-            }
-
+            calId = extractCalendarId(link);
+            safeSet('zen_cal_id', calId);
+            const finalUrl = buildEmbedUrl(link);
+            if (calIframe) calIframe.src = finalUrl;
+            safeSet('zen_custom_google_cal', finalUrl);
             if (calConfigPanel) calConfigPanel.style.display = 'none';
-
-            if (calOAuthClientId || calApiKey) {
-                applyCalendarMode('api', true);
-            } else {
-                applyCalendarMode('embed', true);
-            }
         });
     }
 
     if (calResetBtn) {
         calResetBtn.addEventListener('click', () => {
-            calOAuthClientId = '';
-            calApiKey = '';
             calId = '';
-            calUserCalendars = [];
-            calSelectedIds = null;
-            calFetchedEvents = [];
-            clearOAuthToken();
-            if (calOAuthClientInput) calOAuthClientInput.value = '';
-            if (calApiKeyInput) calApiKeyInput.value = '';
             if (calUrlInput) calUrlInput.value = '';
             if (calIframe) calIframe.src = DEFAULT_CAL_URL;
             try {
-                localStorage.removeItem('zen_cal_oauth_client_id');
-                localStorage.removeItem('zen_cal_selected_ids');
-                localStorage.removeItem('zen_cal_api_key');
                 localStorage.removeItem('zen_cal_id');
                 localStorage.removeItem('zen_custom_google_cal');
             } catch (e) {}
             if (calConfigPanel) calConfigPanel.style.display = 'none';
-            applyCalendarMode('embed', true);
         });
     }
 
