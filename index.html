@@ -230,12 +230,6 @@
                         </a>
                     </li>
                     <li>
-                        <a href="#project-manager">
-                            <i class="bx bx-briefcase-alt-2"></i>
-                            <span>Project Manager</span>
-                        </a>
-                    </li>
-                    <li>
                         <a href="#client-manager">
                             <i class="bx bx-user"></i>
                             <span>Client Manager</span>
@@ -296,9 +290,9 @@
                         </a>
                     </li>
                     <li>
-                        <a href="#import-data">
-                            <i class="bx bx-arrow-to-bottom"></i>
-                            <span>Import data</span>
+                        <a href="#connectors">
+                            <i class="bx bx-plug-connect"></i>
+                            <span>Connectors</span>
                         </a>
                     </li>
                 </ul>
@@ -666,119 +660,6 @@
                                 frameborder="0" scrolling="no" aria-label="Google Calendar">
                             </iframe>
                         </div>
-                    </div>
-                </section>
-
-
-
-                <!-- =============================================
-                     PROJECT MANAGER SECTION
-                     ============================================= -->
-                <section id="project-manager" class="ws-section" style="display: none;">
-                    <div class="pm-container">
-
-                        <!-- Main Explorer Area -->
-                        <div class="pm-main">
-                            <!-- Explorer Toolbar -->
-                            <div class="ws-card pm-toolbar-card">
-                                <div class="pm-toolbar-left">
-                                    <div class="pm-search-box">
-                                        <i class="bx bx-search"></i>
-                                        <input type="text" id="pm-search-input"
-                                            placeholder="Search projects by title, description, or tag...">
-                                        <button type="button" class="pm-search-clear" id="pm-search-clear"
-                                            style="display:none;" title="Clear search">
-                                            <i class="bx bx-x"></i>
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div class="pm-toolbar-right">
-                                    <!-- View Switcher (Like File Explorer: Large Cards, Tiles, List) -->
-                                    <div class="pm-view-switcher" role="group" aria-label="Explorer View Mode">
-                                        <button type="button" class="pm-view-btn active" data-view="cards"
-                                            title="Large Cards View" aria-label="Large Cards View">
-                                            <i class="bx bx-grid-alt"></i>
-                                            <span>Cards</span>
-                                        </button>
-                                        <button type="button" class="pm-view-btn" data-view="tiles" title="Tiles View"
-                                            aria-label="Tiles View">
-                                            <i class="bx bx-grid-horizontal"></i>
-                                            <span>Tiles</span>
-                                        </button>
-                                        <button type="button" class="pm-view-btn" data-view="list" title="List View"
-                                            aria-label="List View">
-                                            <i class="bx bx-list-ul"></i>
-                                            <span>List</span>
-                                        </button>
-                                    </div>
-
-                                    <!-- Add New Project Button -->
-                                    <button type="button" class="btn btn-primary pm-add-btn" id="pm-add-btn"
-                                        title="Add a new project">
-                                        <i class="bx bx-plus"></i>
-                                        <span>New Project</span>
-                                    </button>
-                                </div>
-                            </div>
-
-                            <!-- Explorer Content Area -->
-                            <div class="ws-card pm-content-card">
-                                <div class="pm-status-bar">
-                                    <span id="pm-count-indicator">Showing 0 projects</span>
-                                    <div class="pm-active-filters" id="pm-active-filters"></div>
-                                </div>
-
-                                <!-- Dynamic Projects View Container -->
-                                <div class="pm-projects-view view-cards" id="pm-projects-container">
-                                    <!-- Project cards/tiles/rows rendered here by script.js -->
-                                </div>
-
-                                <!-- Empty Search/Filter State -->
-                                <div class="pm-empty-state" id="pm-empty-state" style="display: none;">
-                                    <i class="bx bx-folder-open"></i>
-                                    <h3>No projects match your filter</h3>
-                                    <p>Try resetting the search or category filters, or create a new project.</p>
-                                    <button type="button" class="btn btn-primary ws-btn-sm" id="pm-empty-add-btn">
-                                        <i class="bx bx-plus"></i> Add Project
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Right Filter Sidebar -->
-                        <aside class="pm-sidebar">
-                            <div class="ws-card pm-filter-card">
-                                <div class="ws-card-header">
-                                    <span class="ws-card-title"><i class="bx bx-filter-alt"></i> Filters</span>
-                                    <div class="ws-header-actions">
-                                        <button type="button" class="btn-icon ws-btn-sm" id="pm-reset-filters-btn"
-                                            title="Reset all filters" style="display: none;">
-                                            <i class="bx bx-reset"></i>
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <!-- Status Filters -->
-                                <div class="pm-filter-group">
-                                    <span class="pm-filter-heading">Status</span>
-                                    <ul class="pm-filter-list" id="pm-status-filter-list">
-                                        <!-- Rendered dynamically: All, In Progress, Completed, etc. -->
-                                    </ul>
-                                </div>
-
-                                <div class="pm-divider"></div>
-
-                                <!-- Tag Filters -->
-                                <div class="pm-filter-group">
-                                    <span class="pm-filter-heading">Categories & Tags</span>
-                                    <ul class="pm-filter-list" id="pm-tags-filter-list">
-                                        <!-- Rendered dynamically -->
-                                    </ul>
-                                </div>
-                            </div>
-                        </aside>
-
                     </div>
                 </section>
 
@@ -1253,60 +1134,6 @@
 
 
                 <!-- =============================================
-                     MODAL: ENLARGED PROJECT DETAILS VIEW
-                     ============================================= -->
-                <div class="pm-modal-overlay" id="pm-details-modal" style="display: none;">
-                    <div class="pm-modal-dialog pm-details-dialog">
-                        <div class="pm-details-banner" id="pm-details-banner">
-                            <span class="pm-status-badge" id="pm-details-status">Active</span>
-                            <button type="button" class="pm-details-close-btn" id="pm-details-close-btn" title="Close"
-                                aria-label="Close">
-                                <i class="bx bx-x"></i>
-                            </button>
-                        </div>
-                        <div class="pm-details-content">
-                            <div class="pm-details-header">
-                                <h2 id="pm-details-title" class="pm-details-title">Project Title</h2>
-                                <div class="pm-details-tags" id="pm-details-tags"></div>
-                            </div>
-
-                            <div class="pm-details-section">
-                                <h4 class="pm-details-subtitle"><i class="bx bx-align-left"></i> Description</h4>
-                                <div class="pm-details-desc" id="pm-details-desc"></div>
-                            </div>
-
-                            <div class="pm-details-section" id="pm-details-link-section">
-                                <h4 class="pm-details-subtitle"><i class="bx bx-link"></i> Project Link / Path</h4>
-                                <div class="pm-details-link-box">
-                                    <i class="bx bx-globe"></i>
-                                    <a href="#" target="_blank" rel="noopener noreferrer" id="pm-details-link-url"
-                                        class="pm-details-link-text"></a>
-                                </div>
-                            </div>
-
-                            <div class="pm-details-footer">
-                                <div class="pm-details-actions-left">
-                                    <button type="button" class="btn btn-secondary text-danger"
-                                        id="pm-details-delete-btn" title="Delete this project">
-                                        <i class="bx bx-trash"></i> Delete
-                                    </button>
-                                </div>
-                                <div class="pm-details-actions-right">
-                                    <button type="button" class="btn btn-secondary" id="pm-details-edit-btn"
-                                        title="Edit this project">
-                                        <i class="bx bx-edit"></i> Edit Project
-                                    </button>
-                                    <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary"
-                                        id="pm-details-launch-btn">
-                                        <i class="bx bx-link-external"></i> Launch Project
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- =============================================
                      FINANCE SECTION
                      ============================================= -->
                 <section id="finance" class="ws-section" style="display: none;">
@@ -1437,9 +1264,9 @@
                 </section>
 
                 <!-- =============================================
-                     IMPORT DATA SECTION (blank for now)
+                     CONNECTORS SECTION (blank for now)
                      ============================================= -->
-                <section id="import-data" class="ws-section" style="display: none;"></section>
+                <section id="connectors" class="ws-section" style="display: none;"></section>
 
 
 
@@ -1678,96 +1505,6 @@
                 </div>
 
                 <!-- =============================================
-                     MODAL: ADD / EDIT PROJECT
-                     ============================================= -->
-                <div class="pm-modal-overlay" id="pm-modal" style="display: none;">
-                    <div class="pm-modal-dialog">
-                        <div class="pm-modal-header">
-                            <h3 id="pm-modal-title"><i class="bx bx-folder-plus"></i> New Project</h3>
-                            <button type="button" class="btn-icon ws-btn-sm" id="pm-modal-close-btn" title="Close modal"
-                                aria-label="Close modal">
-                                <i class="bx bx-x"></i>
-                            </button>
-                        </div>
-                        <form id="pm-project-form" class="pm-modal-body" novalidate>
-                            <input type="hidden" id="pm-form-id">
-
-                            <div class="form-group">
-                                <label for="pm-form-title">Project Title *</label>
-                                <input type="text" id="pm-form-title" class="form-control"
-                                    placeholder="e.g. Japanese Learning Website" required>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="pm-form-link">Project Link or Path</label>
-                                <input type="text" id="pm-form-link" class="form-control"
-                                    placeholder="e.g. ../japanese-language-website/index.html or https://...">
-                            </div>
-
-                            <div class="form-group">
-                                <label>Project Image / Thumbnail</label>
-                                <!-- Drag and Drop Zone -->
-                                <div class="pm-image-dropzone" id="pm-image-dropzone"
-                                    title="Drag & drop an image or click to choose">
-                                    <input type="file" id="pm-file-input" accept="image/*" style="display: none;">
-
-                                    <div class="pm-dropzone-prompt" id="pm-dropzone-prompt">
-                                        <i class="bx bx-cloud-upload"></i>
-                                        <p><strong>Drag &amp; drop an image here</strong>, or <span
-                                                class="pm-browse-link">browse</span></p>
-                                        <span class="pm-dropzone-hint">Supports PNG, JPG, WebP, GIF, SVG</span>
-                                    </div>
-
-                                    <div class="pm-dropzone-preview" id="pm-dropzone-preview" style="display: none;">
-                                        <img id="pm-preview-img" src="" alt="Thumbnail preview">
-                                        <button type="button" class="pm-preview-remove-btn" id="pm-preview-remove-btn"
-                                            title="Remove image">
-                                            <i class="bx bx-x"></i>
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <!-- Image URL Input Row -->
-                                <div class="pm-image-url-row">
-                                    <span class="pm-url-label">Or paste image link / URL:</span>
-                                    <input type="text" id="pm-form-image" class="form-control"
-                                        placeholder="e.g. https://images.unsplash.com/... or data:image...">
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="form-group" style="flex: 1;">
-                                    <label for="pm-form-status">Status</label>
-                                    <select id="pm-form-status" class="form-control">
-                                        <option value="In Progress">In Progress</option>
-                                        <option value="Completed">Completed</option>
-                                        <option value="Planned">Planned</option>
-                                        <option value="On Hold">On Hold</option>
-                                    </select>
-                                </div>
-                                <div class="form-group" style="flex: 1.5;">
-                                    <label for="pm-form-tags">Tags (comma separated)</label>
-                                    <input type="text" id="pm-form-tags" class="form-control"
-                                        placeholder="e.g. Website, JavaScript, Front-end">
-                                </div>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="pm-form-desc">Description</label>
-                                <textarea id="pm-form-desc" class="form-control" rows="3"
-                                    placeholder="Brief summary of what this project does..."></textarea>
-                            </div>
-
-                            <div class="pm-modal-footer">
-                                <button type="button" class="btn btn-secondary" id="pm-modal-cancel-btn">Cancel</button>
-                                <button type="submit" class="btn btn-primary" id="pm-modal-save-btn">Save
-                                    Project</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-
-                <!-- =============================================
                      MODAL: WORKSPACE SETTINGS & BACKUP
                      ============================================= -->
                 <div class="pm-modal-overlay" id="settings-modal" style="display: none;">
@@ -1784,7 +1521,7 @@
                                 <i class="bx bx-check-shield"></i>
                                 <div>
                                     <strong>Auto-Save is Active</strong>
-                                    <p>Everything you edit (Notes, Task Schedule, Kanban Board, Day Planner, Projects,
+                                    <p>Everything you edit (Notes, Task Schedule, Kanban Board, Day Planner,
                                         Clients, Finance, Links, Calendar, and Theme) is automatically saved in this
                                         browser and restored when you return.</p>
                                 </div>
