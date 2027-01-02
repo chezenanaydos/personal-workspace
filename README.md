@@ -4,7 +4,7 @@ A personal workspace that keeps your plans, notes and clients on one website. It
 
 **[Open Zen Space](https://personal-workspace-psi.vercel.app/)**
 
-**Work in progress.** This is not the final look of the website. Feedback is welcome: https://tellonym.me/chezen/afask
+**Work in progress.** This is not the final look of the website. Feedback is welcome.
 
 ## What's inside
 
