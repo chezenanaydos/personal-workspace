@@ -1,6 +1,6 @@
-/* Zen Space. Copyright (c) 2026 Chezen Anaydos. All rights reserved. See LICENSE. */
+/* ZESPAIS. Copyright (c) 2026 Chezen Anaydos. All rights reserved. See LICENSE. */
 /**
- * Zen Space — script.js
+ * ZESPAIS — script.js
  * 1. Sidebar Toggle (brand/icon swap)
  * 2. Navigation Active Link Switching
  * 3. Dynamic Island (timer modes, notifications, settings)
@@ -4134,7 +4134,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(updateScheduleClock, 1000);
 
     /* =========================================================
-       6. CALENDAR (Zen Space calendar, Google sign-in, or a public calendar)
+       6. CALENDAR (ZESPAIS calendar, Google sign-in, or a public calendar)
        ========================================================= */
     const calConfigBtn        = document.getElementById('cal-config-btn');
     const calConfigPanel      = document.getElementById('cal-config-panel');
@@ -4172,12 +4172,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const calUpcomingList     = document.getElementById('cal-upcoming-list');
 
     const DEFAULT_CAL_URL = 'https://calendar.google.com/calendar/embed?src=en.philippines%23holiday%40group.v.calendar.google.com&ctz=Asia%2FManila&showTitle=0&showNav=1&showDate=1&showPrint=0&showTabs=1&showCalendars=0';
-    // Identifies Zen Space to Google. This is public by design: it is not a password.
+    // Identifies ZESPAIS to Google. This is public by design: it is not a password.
     const GOOGLE_CLIENT_ID = '551967148056-8n29nt3sj1b8ecqpv2vcdkuesjbqldip.apps.googleusercontent.com';
     const OAUTH_SCOPE     = 'https://www.googleapis.com/auth/calendar.readonly';
 
     let calId            = safeGet('zen_cal_id', '');
-    // 'local' (Zen Space), 'api' (Google), 'embed' (public), or '' until they choose
+    // 'local' (ZESPAIS), 'api' (Google), 'embed' (public), or '' until they choose
     let calMode          = safeGet('zen_cal_mode', '');
 
     let oauthToken       = safeGet('zen_cal_oauth_token', '');
@@ -4309,7 +4309,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return calMode === 'local' ? getLocalEvents().map(toCalendarEvent) : calFetchedEvents;
     }
 
-    // Google only sends the month on screen; the Zen Space calendar has every month
+    // Google only sends the month on screen; the ZESPAIS calendar has every month
     function getMonthEvents() {
         if (calMode !== 'local') return calFetchedEvents;
         const month = toYMD(calViewDate).slice(0, 7);
@@ -4492,7 +4492,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (calBannerDesc) {
             calBannerDesc.textContent = expired
                 ? 'Google ends the connection after about an hour. Sign in again to see your events.'
-                : 'Sign in to see your events here. Zen Space can only view your calendar, never change it.';
+                : 'Sign in to see your events here. ZESPAIS can only view your calendar, never change it.';
         }
         showCalFeedback('', '');
         setCalStatus('Not connected', '');
@@ -4524,7 +4524,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                     // People can untick the calendar permission on Google's screen
                     if (!google.accounts.oauth2.hasGrantedAllScopes(response, OAUTH_SCOPE)) {
-                        showCalFeedback('Zen Space needs permission to view your calendar. Sign in again and tick the calendar box.', 'error');
+                        showCalFeedback('ZESPAIS needs permission to view your calendar. Sign in again and tick the calendar box.', 'error');
                         return;
                     }
                     oauthToken = response.access_token;
@@ -4797,7 +4797,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    /* ---- Zen Space calendar: events kept in this browser ---- */
+    /* ---- ZESPAIS calendar: events kept in this browser ---- */
 
     const LOCAL_EVENTS_KEY  = 'zen_cal_events';
     const calEventModal     = document.getElementById('cal-event-modal');
@@ -4836,7 +4836,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
 
-    // Shows a day in the Zen Space calendar
+    // Shows a day in the ZESPAIS calendar
     function openLocalDay(ymd) {
         const [y, m] = ymd.split('-').map(Number);
         calViewDate = new Date(y, m - 1, 1);
@@ -5755,7 +5755,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const a = document.createElement('a');
             const dateStamp = new Date().toISOString().slice(0, 10);
             a.href = url;
-            a.download = `zen-space-backup-${dateStamp}.json`;
+            a.download = `zespais-backup-${dateStamp}.json`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -5787,7 +5787,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     alert('Backup restored! Reloading workspace...');
                     window.location.reload();
                 } catch (err) {
-                    alert('Could not read backup file. Make sure it is a valid Zen Space JSON backup.');
+                    alert('Could not read backup file. Make sure it is a valid ZESPAIS JSON backup.');
                 }
             };
             reader.readAsText(file);

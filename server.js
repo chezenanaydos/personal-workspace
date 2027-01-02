@@ -1,10 +1,10 @@
-/* Zen Space. Copyright (c) 2026 Chezen Anaydos. All rights reserved. See LICENSE. */
+/* ZESPAIS. Copyright (c) 2026 Chezen Anaydos. All rights reserved. See LICENSE. */
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
 const PORT = Number(process.env.PORT) || 3000;
-// Serve the parent Websites directory so both Zen Space and sibling Project Manager links work
+// Serve the parent Websites directory so both ZESPAIS and sibling Project Manager links work
 const ROOT_DIR = path.resolve(__dirname, '..');
 
 const MIME_TYPES = {
@@ -76,7 +76,7 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
     console.log('');
-    console.log('  Zen Space local server is running!');
+    console.log('  ZESPAIS local server is running!');
     console.log(`  Open in browser: http://localhost:${PORT}`);
     console.log(`  Google OAuth Authorized JS Origin: http://localhost:${PORT}`);
     console.log('  Press Ctrl+C to stop.');
